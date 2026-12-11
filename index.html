@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clínica y Farmacia</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#16202a;--mut:#64748b;--line:#dbe2ea;--pri:#0f766e;--pri2:#0b5c56;--bad:#b91c1c;--warn:#b45309;--ok:#15803d;--chip:#e6f4f2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+input[type=checkbox]{width:auto;min-height:0}
+label{display:block;margin:12px 0 4px;font-size:13px;color:var(--mut);font-weight:600}
+h1{font-size:20px;margin:0}h2{font-size:18px;margin:18px 0 8px}h3{font-size:16px;margin:0 0 8px}
+header.top{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--pri);color:#fff;position:sticky;top:0;z-index:5}
+header.top .sp{flex:1}header.top small{opacity:.85}
+nav.tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:56px;z-index:4}
+nav.tabs button{white-space:nowrap;border:0;background:transparent;padding:10px 14px;border-radius:10px;font-weight:600;color:var(--mut)}
+nav.tabs button.on{background:var(--chip);color:var(--pri2)}
+main{max-width:1100px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600;cursor:pointer}
+.btn.primary{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.danger{color:var(--bad);border-color:#f3c3c3}
+.btn.sm{min-height:34px;padding:4px 10px;font-size:14px}
+.btn:disabled{opacity:.5}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-weight:600;cursor:pointer}
+.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.chip.sm{min-height:36px;padding:4px 12px;font-size:14px}
+.muted{color:var(--mut)}.right{text-align:right}.bad{color:var(--bad)}.ok{color:var(--ok)}.warn{color:var(--warn)}
+.visita{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.visita b{font-size:17px}.visita small{display:block;color:var(--mut);margin-top:2px}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--pri2);font-size:12px;font-weight:700;margin-right:4px}
+.tag.bad{background:#fde8e8;color:var(--bad)}.tag.warn{background:#fdf0dc;color:var(--warn)}.tag.ok{background:#e1f3e6;color:var(--ok)}
+.line{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.line:last-child{border-bottom:0}.line .t{flex:1}.line small{display:block;color:var(--mut)}
+.res{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:6px;cursor:pointer}
+.res small{color:var(--mut);white-space:nowrap}
+.total{font-size:26px;font-weight:800}
+#sheet{position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:20;display:none;padding-bottom:60px}
+#sheet.open{display:block}
+#sheet .inner{max-width:900px;margin:0 auto;padding:12px}
+#modal{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:30;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:16px}
+#modal.open{display:flex}
+#modal .box{background:#fff;border-radius:16px;padding:16px;width:100%;max-width:620px;margin:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mut);text-transform:uppercase;position:sticky;top:0;background:#fff}
+tr.clic{cursor:pointer}tr.clic:hover{background:#f8fafc}
+.scroll{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:12px;background:#fff}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#16202a;color:#fff;padding:10px 16px;border-radius:12px;z-index:50;display:none;max-width:90vw}
+#toast.bad{background:var(--bad)}
+.login{max-width:380px;margin:12vh auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}.kpi b{display:block;font-size:20px}.kpi span{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="sheet"><div class="inner" id="sheetIn"></div></div>
+<div id="modal"><div class="box" id="modalIn"></div></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+const SB_URL = 'https://rtjntfvzbrxtvzicxnbl.supabase.co';
+const SB_KEY = 'sb_publishable_6Ja0vS9_dM3PpuBtCwP8Hw_PAe2X5RQ';
+const sb = window.__sb || supabase.createClient(SB_URL, SB_KEY);
+
+// ---------- utilidades ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => n == null || n === '' ? '—' : new Intl.NumberFormat('es-MX', {style:'currency', currency:'MXN'}).format(n);
+const fmtHora = d => new Date(d).toLocaleTimeString('es-MX', {hour:'2-digit', minute:'2-digit'});
+const fmtFecha = d => new Date(d).toLocaleDateString('es-MX');
+const fmtFH = d => d ? fmtFecha(d) + ' ' + fmtHora(d) : '';
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+const q = async p => { const r = await p; if (r.error) throw r.error; return r.data; };
+const CANALES = [['consulta','Consulta'],['enfermeria','Enfermería'],['farmacia','Farmacia'],['laboratorio','Laboratorio'],['urgencia','Urgencia']];
+const CATS = {farmacia:'Farmacia', enfermeria:'Enfermería/Curación', consumible_paciente:'Consumible paciente', consumible_general:'Consumible general'};
+const UNIDADES = ['pieza','caja','ampolleta','frasco'];
+const METODOS = [['efectivo','Efectivo'],['tarjeta','Tarjeta'],['transferencia','Transferencia']];
+const TABS = {
+  admin: [['recepcion','Recepción'],['atencion','Atención'],['corte','Corte'],['inventario','Inventario'],['catalogo','Servicios']],
+  recepcion: [['recepcion','Recepción'],['atencion','Atención'],['corte','Corte']],
+  enfermeria: [['atencion','Atención']],
+  medico: [['atencion','Atención']]
+};
+const st = {perfil:null, prods:[], servs:[], tipos:[], cfg:{}, tab:null, vid:null, busca:'', inv:[], edit:null};
+const puedeCobrar = () => ['admin','recepcion'].includes(st.perfil?.rol);
+const esAdmin = () => st.perfil?.rol === 'admin';
+
+function toast(msg, bad) {
+  const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block';
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', bad ? 5000 : 2200);
+}
+function turnoActual() { const h = new Date().getHours(); return h >= 7 && h < 14 ? 'matutino' : h >= 14 && h < 21 ? 'vespertino' : 'nocturno'; }
+function modal(html) { $('#modalIn').innerHTML = html; $('#modal').classList.add('open'); }
+function cerrarModal() { $('#modal').classList.remove('open'); }
+async function fetchAll(build) {
+  let out = [], from = 0;
+  for (;;) { const r = await q(build().range(from, from + 999)); out = out.concat(r); if (r.length < 1000) break; from += 1000; }
+  return out;
+}
+
+// ---------- arranque y sesión ----------
+const app = $('#app');
+function viewLogin() {
+  app.innerHTML = `<div class="card login"><h1>Clínica y Farmacia</h1><p class="muted">Inicia sesión</p>
+  <label>Correo</label><input id="em" type="email" autocomplete="username" inputmode="email">
+  <label>Contraseña</label><input id="pw" type="password" autocomplete="current-password">
+  <p></p><button class="btn primary" style="width:100%" data-act="login">Entrar</button></div>`;
+  $('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') H.login(); });
+}
+async function boot() {
+  const {data:{session}} = await sb.auth.getSession();
+  if (!session) return viewLogin();
+  const perfil = await q(sb.from('perfiles').select('*').eq('id', session.user.id).maybeSingle());
+  if (!perfil || !perfil.activo) {
+    app.innerHTML = `<div class="card login"><h1>Sin acceso</h1><p>Tu cuenta aún no tiene un rol asignado. Pídele al administrador que la active.</p><button class="btn" data-act="logout">Salir</button></div>`;
+    return;
+  }
+  st.perfil = perfil;
+  await cargarCatalogos();
+  const tabs = TABS[perfil.rol];
+  st.tab = tabs[0][0];
+  shell();
+}
+async function cargarCatalogos() {
+  const [prods, servs, tipos, cfg] = await Promise.all([
+    q(sb.from('v_productos').select('*').order('nombre')),
+    q(sb.from('servicios').select('id,nombre,canal,precio_publico,incluido_en_consulta').eq('activo', true).order('nombre')),
+    q(sb.from('tipos_consulta').select('*').order('id')),
+    q(sb.from('config').select('*'))
+  ]);
+  st.prods = prods; st.servs = servs; st.tipos = tipos;
+  st.cfg = Object.fromEntries(cfg.map(c => [c.clave, c.valor]));
+}
+function shell() {
+  const tabs = TABS[st.perfil.rol];
+  app.innerHTML = `<header class="top"><h1>Clínica</h1><div class="sp"></div><small>${esc(st.perfil.nombre)} · ${esc(st.perfil.rol)}</small>
+    <button class="btn sm" data-act="logout">Salir</button></header>
+    <nav class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-k="${k}" class="${k === st.tab ? 'on' : ''}">${l}</button>`).join('')}</nav>
+    <main id="main"></main>`;
+  vista();
+}
+async function vista() {
+  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.k === st.tab));
+  const v = {recepcion:viewRecepcion, atencion:viewAtencion, corte:viewCorte, inventario:viewInventario, catalogo:viewServicios}[st.tab];
+  try { await v(); } catch (e) { toast(e.message || String(e), true); }
+}
+
+// ---------- Recepción ----------
+async function viewRecepcion() {
+  const t = turnoActual();
+  $('#main').innerHTML = `<div class="card"><h2 style="margin-top:0">Nuevo ingreso</h2>
+    <div class="row"><input id="f_pac" placeholder="Paciente (vacío en venta directa)"><input id="f_edad" type="number" inputmode="numeric" placeholder="Edad" style="max-width:110px"><input id="f_tel" type="tel" placeholder="Teléfono (si requiere seguimiento)"></div>
+    <label>Turno</label><div class="chips" id="f_turno">${['matutino','vespertino','nocturno'].map(x => `<button class="chip ${x === t ? 'on' : ''}" data-act="pick1" data-v="${x}">${cap(x)}</button>`).join('')}</div>
+    <label>Canal de ingreso</label><div class="chips" id="f_canales">${CANALES.map(([k, l]) => `<button class="chip" data-act="toggle" data-v="${k}">${l}</button>`).join('')}</div>
+    <p></p><button class="btn primary" data-act="nuevaVisita" data-lock>Registrar ingreso</button></div>
+    <h2>Visitas abiertas</h2><div id="lista"></div>`;
+  await cargarAbiertas();
+}
+async function viewAtencion() {
+  $('#main').innerHTML = `<h2 style="margin-top:0">Pacientes en atención</h2><div id="lista"></div>`;
+  await cargarAbiertas();
+}
+async function cargarAbiertas() {
+  const box = $('#lista'); if (!box) return;
+  const d = await q(sb.from('v_tabla_integral').select('folio,fecha,paciente,edad,canales,servicios,productos,turno').eq('estado', 'abierta').order('folio', {ascending:false}).limit(100));
+  if (!$('#lista')) return;
+  box.innerHTML = d.length ? d.map(v => `<button class="visita" data-act="abrir" data-id="${v.folio}">
+      <b>#${v.folio} · ${esc(v.paciente || 'Venta directa')}${v.edad ? ' · ' + v.edad + ' a.' : ''}</b>
+      <small>${fmtHora(v.fecha)} · ${esc(cap(v.turno))} · ${(v.canales || []).map(c => `<span class="tag">${esc(c)}</span>`).join('')}</small>
+      <small>${esc([v.servicios, v.productos].filter(Boolean).join(' · ') || 'Sin servicios ni productos aún')}</small></button>`).join('')
+    : '<p class="muted">No hay visitas abiertas.</p>';
+}
+
+// ---------- Detalle de visita ----------
+async function renderVisita() {
+  const id = st.vid;
+  const [v, items, servs, sug] = await Promise.all([
+    q(sb.from('visitas').select('*').eq('id', id).single()),
+    q(sb.from('visita_items').select('id,cantidad,precio_unitario,cobrable,anulado,productos(nombre,unidad_base)').eq('visita_id', id).order('id')),
+    q(sb.from('visita_servicios').select('id,cantidad,servicios(id,nombre,canal,precio_publico,incluido_en_consulta)').eq('visita_id', id).order('id')),
+    q(sb.rpc('total_sugerido', {p_visita:id}))
+  ]);
+  const abierta = v.estado === 'abierta';
+  const activos = items.filter(i => !i.anulado);
+  const tieneConsulta = servs.some(s => s.servicios.canal === 'consulta');
+  const tieneFarm = activos.some(i => i.cobrable && i.precio_unitario > 0);
+  const incluido = s => s.servicios.incluido_en_consulta && tieneConsulta && tieneFarm;
+  const estTag = {abierta:'', cobrada:'ok', cancelada:'bad'}[v.estado];
+  $('#sheetIn').innerHTML = `
+  <div class="card"><div class="row" style="align-items:center"><div style="flex:3"><h2 style="margin:0">#${v.id} · ${esc(v.paciente || 'Venta directa')}</h2>
+    <div class="muted">${v.edad ? v.edad + ' años · ' : ''}${esc(v.telefono || '')} ${fmtFH(v.fecha)} · ${esc(cap(v.turno))}</div>
+    <div>${(v.canales || []).map(c => `<span class="tag">${esc(c)}</span>`).join('')}<span class="tag ${estTag}">${esc(v.estado)}</span></div></div>
+    <button class="btn" style="flex:0 0 auto" data-act="cerrar">Cerrar</button></div></div>
+
+  <div class="card"><h3>Servicios</h3>
+    ${servs.length ? servs.map(s => `<div class="line"><div class="t">${esc(s.servicios.nombre)}${incluido(s) ? ' <span class="tag ok">incluido en consulta</span>' : ''}</div>
+      <div>${incluido(s) ? money(0) : money(s.servicios.precio_publico)}</div>
+      ${abierta && puedeCobrar() ? `<button class="btn sm danger" data-act="delServ" data-id="${s.id}">Quitar</button>` : ''}</div>`).join('') : '<p class="muted">Sin servicios.</p>'}
+    ${abierta ? `<label>Agregar servicio</label><div class="chips">${st.servs.map(s => `<button class="chip sm" data-act="addServ" data-id="${s.id}">${esc(s.nombre)}</button>`).join('')}</div>` : ''}
+    ${abierta && ['admin','recepcion','medico'].includes(st.perfil.rol) ? `<div class="row"><div><label>Tipo de consulta</label><select id="tcons" data-change="tcons"><option value="">—</option>${st.tipos.map(t => `<option value="${t.id}" ${v.tipo_consulta_id == t.id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
+      <div><label>Receta surtida en farmacia</label><div class="chips" id="receta">${[['si','Sí'],['no','No'],['no_aplica','No aplica']].map(([k, l]) => `<button class="chip sm ${v.receta_surtida === k ? 'on' : ''}" data-act="receta" data-v="${k}">${l}</button>`).join('')}</div></div></div>` : ''}
+  </div>
+
+  <div class="card"><h3>Productos y medicamentos</h3>
+    ${activos.length ? activos.map(i => `<div class="line"><div class="t">${i.cantidad} × ${esc(i.productos.nombre)}<small>${esc(i.productos.unidad_base)}${i.precio_unitario > 0 ? '' : ' · solo consumo'}</small></div>
+      <div>${money(i.cantidad * i.precio_unitario)}</div>
+      ${abierta && puedeCobrar() ? `<button class="btn sm danger" data-act="delItem" data-id="${i.id}">Quitar</button>` : ''}</div>`).join('') : '<p class="muted">Sin productos.</p>'}
+    ${abierta ? `<label>Buscar producto</label><input id="busca" placeholder="Nombre del producto…" value="${esc(st.busca)}" autocomplete="off">
+      <div class="row" style="align-items:center;margin-top:8px"><div style="flex:0 0 110px"><input id="qty" type="number" min="0" step="any" value="1" inputmode="decimal"></div>
+      <label style="flex:1;margin:0;display:flex;gap:8px;align-items:center"><input type="checkbox" id="consumo"> Solo consumo (no se cobra)</label></div>
+      <div id="res"></div>` : ''}
+  </div>
+
+  <div class="card"><h3>Total</h3>
+    <div class="total">${money(abierta ? sug : v.total_cobrado)}</div>
+    ${abierta && puedeCobrar() ? `<label>Total a cobrar</label><input id="total" type="number" step="0.01" inputmode="decimal" value="${sug}" data-sug="${sug}">
+      <div id="motivoBox" style="display:none"><label>Motivo del ajuste (descuento, cortesía…)</label><input id="motivo"></div>
+      <label>Método de pago</label><div class="chips" id="metodo">${METODOS.map(([k, l]) => `<button class="chip" data-act="pick1" data-v="${k}">${l}</button>`).join('')}</div>
+      <p></p><div class="row"><button class="btn primary" data-act="cobrar" data-lock>Cobrar</button><button class="btn danger" data-act="cancelarVisita" data-lock>Cancelar visita</button></div>`
+      : v.estado === 'cobrada' ? `<p class="muted">${esc(v.metodo_pago)} · ${fmtFH(v.cobrada_en)}${v.motivo_ajuste ? ' · ' + esc(v.motivo_ajuste) : ''}</p>`
+      : abierta ? '<p class="muted">Recepción realiza el cobro.</p>' : ''}
+  </div>`;
+  if (abierta && $('#busca')) showResultados();
+}
+function showResultados() {
+  const box = $('#res'); if (!box) return;
+  const terms = norm($('#busca').value).split(/\s+/).filter(Boolean);
+  st.busca = $('#busca').value;
+  if (!terms.length) { box.innerHTML = ''; return; }
+  const list = st.prods.filter(p => { const n = norm(p.nombre); return terms.every(t => n.includes(t)); }).slice(0, 25);
+  box.innerHTML = list.map(p => `<button class="res" data-act="addProd" data-id="${p.id}"><span>${esc(p.nombre)}</span><small>${esc(p.unidad_base)} · ${p.se_cobra && p.precio_publico ? money(p.precio_publico) : 'sin cobro'}</small></button>`).join('') || '<p class="muted">Sin resultados</p>';
+}
+
+// ---------- Corte ----------
+async function viewCorte() {
+  const [pend, cortes] = await Promise.all([
+    q(sb.from('visitas').select('id,fecha,paciente,total_cobrado,metodo_pago').eq('estado', 'cobrada').is('corte_id', null).order('id')),
+    q(sb.from('cortes').select('*').order('id', {ascending:false}).limit(30))
+  ]);
+  const sum = m => pend.filter(v => !m || v.metodo_pago === m).reduce((a, v) => a + Number(v.total_cobrado || 0), 0);
+  $('#main').innerHTML = `<div class="kpis"><div class="kpi"><span>Visitas por cortar</span><b>${pend.length}</b></div><div class="kpi"><span>Total</span><b>${money(sum())}</b></div>
+    ${METODOS.map(([k, l]) => `<div class="kpi"><span>${l}</span><b>${money(sum(k))}</b></div>`).join('')}</div>
+    <div class="card"><button class="btn primary" data-act="hacerCorte" data-lock ${pend.length ? '' : 'disabled'}>Hacer corte y descargar Excel</button>
+    <p class="muted">El corte cierra los cobros pendientes y baja un Excel con el detalle. Hazlo a las 2 pm y a las 9 pm.</p></div>
+    <h2>Cobros pendientes de corte</h2><div class="card">${pend.length ? pend.map(v => `<div class="line"><div class="t">#${v.id} · ${esc(v.paciente || 'Venta directa')}<small>${fmtHora(v.fecha)} · ${esc(v.metodo_pago)}</small></div><b>${money(v.total_cobrado)}</b></div>`).join('') : '<p class="muted">Nada pendiente.</p>'}</div>
+    <h2>Cortes anteriores</h2><div class="card">${cortes.length ? cortes.map(c => `<div class="line"><div class="t">Corte #${c.id} · ${fmtFH(c.fecha)}<small>${c.visitas} visitas · efectivo ${money(c.efectivo)} · tarjeta ${money(c.tarjeta)} · transf. ${money(c.transferencia)}</small></div><b>${money(c.total)}</b><button class="btn sm" data-act="bajarCorte" data-id="${c.id}">Excel</button></div>`).join('') : '<p class="muted">Aún no hay cortes.</p>'}</div>`;
+}
+async function exportarCorte(c) {
+  const rows = await q(sb.from('v_tabla_integral').select('*').eq('corte_id', c.id).order('folio'));
+  const wb = XLSX.utils.book_new();
+  const res = [['Corte', c.id], ['Desde', fmtFH(c.desde)], ['Hasta', fmtFH(c.hasta)], ['Visitas', c.visitas], ['Total', Number(c.total)], ['Efectivo', Number(c.efectivo)], ['Tarjeta', Number(c.tarjeta)], ['Transferencia', Number(c.transferencia)]];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(res), 'Resumen');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(filaIntegral)), 'Visitas');
+  XLSX.writeFile(wb, `Corte_${c.id}_${new Date(c.hasta).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.xlsx`);
+}
+const filaIntegral = r => ({Folio:r.folio, 'Folio con fecha':r.folio_fecha, Fecha:fmtFH(r.fecha), Hora:r.hora, Paciente:r.paciente, Edad:r.edad, Telefono:r.telefono, Turno:r.turno, Canales:(r.canales || []).join(', '), 'Tipo de consulta':r.tipo_consulta, Servicios:r.servicios, Productos:r.productos, 'Receta surtida':r.receta_surtida, 'Total sugerido':r.total_sugerido, 'Total cobrado':r.total_cobrado, 'Método de pago':r.metodo_pago, Estado:r.estado, Corte:r.corte_id});
+
+// ---------- Inventario (admin) ----------
+async function viewInventario() {
+  st.inv = await q(sb.from('v_productos_admin').select('*').order('nombre'));
+  const valC = st.inv.reduce((a, p) => a + Number(p.valor_a_costo || 0), 0), valP = st.inv.reduce((a, p) => a + Number(p.valor_a_precio || 0), 0);
+  const n = e => st.inv.filter(p => p.estado === e).length;
+  $('#main').innerHTML = `<div class="kpis"><div class="kpi"><span>Productos</span><b>${st.inv.length}</b></div><div class="kpi"><span>Agotados</span><b class="bad">${n('agotado')}</b></div><div class="kpi"><span>Stock bajo</span><b class="warn">${n('bajo')}</b></div>
+    <div class="kpi"><span>Valor a costo</span><b>${money(valC)}</b></div><div class="kpi"><span>Valor a precio</span><b>${money(valP)}</b></div></div>
+    <div class="row" style="margin-bottom:8px"><button class="btn primary" data-act="invCompra">Registrar compra</button><button class="btn" data-act="invConteo">Conteo físico</button><button class="btn" data-act="invNuevo">Nuevo producto</button><button class="btn" data-act="invCad">Caducidades</button><button class="btn" data-act="invRespaldo" data-lock>Respaldo Excel</button></div>
+    <div class="row"><input id="iq" placeholder="Buscar…" data-input="inv"><select id="ic" data-change="inv"><option value="">Todas las categorías</option>${Object.entries(CATS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+    <select id="ie" data-change="inv"><option value="">Todos los estados</option><option value="agotado">Agotado</option><option value="bajo">Bajo</option><option value="ok">OK</option></select></div><p></p>
+    <div class="scroll"><table><thead><tr><th>Producto</th><th>Stock</th><th>Estado</th><th>Mín.</th><th>Costo</th><th>Margen</th><th>Precio</th><th>Caduca</th></tr></thead><tbody id="invb"></tbody></table></div>`;
+  renderInv();
+}
+function renderInv() {
+  const t = norm($('#iq')?.value || '').split(/\s+/).filter(Boolean), c = $('#ic')?.value, e = $('#ie')?.value;
+  const rows = st.inv.filter(p => (!c || p.categoria === c) && (!e || p.estado === e) && t.every(x => norm(p.nombre).includes(x)));
+  $('#invb').innerHTML = rows.map(p => `<tr class="clic" data-act="invEditar" data-id="${p.id}"><td>${esc(p.nombre)}<br><span class="muted" style="font-size:12px">${esc(CATS[p.categoria])} · ${esc(p.unidad_base)}${p.nivel_control ? ' · N' + p.nivel_control : ''}</span></td>
+    <td><b>${Number(p.stock)}</b></td><td><span class="tag ${p.estado === 'agotado' ? 'bad' : p.estado === 'bajo' ? 'warn' : 'ok'}">${esc(p.estado)}</span></td><td>${Number(p.stock_minimo)}</td>
+    <td>${money(p.costo)}</td><td>${p.costo > 0 && p.precio_publico != null ? Math.round((p.precio_publico / p.costo - 1) * 100) + '%' : '—'}</td>
+    <td>${money(p.precio_publico)}${p.precio_manual ? ' <span class="tag">manual</span>' : ''}</td><td>${p.caducidad ? fmtFecha(p.caducidad + 'T12:00:00') : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Sin resultados</td></tr>';
+}
+function modalProducto(p) {
+  const nuevo = !p; p = p || {categoria:'farmacia', unidad_base:'caja', stock_minimo:3, se_cobra:true, usos_por_unidad:1, precio_manual:false, activo:true};
+  st.edit = p;
+  modal(`<h2 style="margin-top:0">${nuevo ? 'Nuevo producto' : esc(p.nombre)}</h2>
+  ${nuevo ? `<label>Nombre</label><input id="e_nombre"><div class="row"><div><label>Categoría</label><select id="e_cat">${Object.entries(CATS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+    <div><label>Unidad base</label><select id="e_uni">${UNIDADES.map(u => `<option ${u === 'caja' ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>` : ''}
+  <div class="row"><div><label>Costo de compra</label><input id="e_costo" type="number" step="0.01" value="${p.costo ?? ''}" data-input="prev"></div>
+  <div><label>Margen (%)</label><input id="e_margen" type="number" step="1" value="${p.margen != null ? Math.round(p.margen * 100) : ''}" placeholder="${Math.round(Number(st.cfg.margen_default || 0.4) * 100)}" data-input="prev"></div>
+  <div><label>Precio público</label><input id="e_precio" type="number" step="0.01" value="${p.precio_publico ?? ''}"></div></div>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="e_manual" ${p.precio_manual ? 'checked' : ''} data-change="prev"> Precio manual (estrategia de venta; no se recalcula al cambiar el costo)</label>
+  <p class="muted" id="prev"></p>
+  <div class="row"><div><label>Stock mínimo</label><input id="e_min" type="number" step="any" value="${p.stock_minimo}"></div>
+  <div><label>Usos por unidad</label><input id="e_usos" type="number" step="any" min="0.01" value="${p.usos_por_unidad}"></div>
+  <div><label>Nivel de control</label><select id="e_niv"><option value="">—</option>${[[1,'1 · Crítico/Caro'],[2,'2 · Alta rotación'],[3,'3 · Baja rotación']].map(([k, l]) => `<option value="${k}" ${p.nivel_control == k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+  <div class="row"><div><label>Caducidad más próxima</label><input id="e_cad" type="date" value="${p.caducidad || ''}"></div></div>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="e_cobra" ${p.se_cobra ? 'checked' : ''}> Se cobra al paciente</label>
+  ${nuevo ? '' : `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="e_activo" ${p.activo ? 'checked' : ''}> Activo</label>`}
+  <p></p><div class="row"><button class="btn primary" data-act="guardarProd" data-lock>Guardar</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+  prevPrecio();
+}
+function prevPrecio() {
+  const el = $('#prev'); if (!el) return;
+  const costo = num($('#e_costo').value), red = Number(st.cfg.redondeo_precio || 5);
+  const m = (num($('#e_margen').value) ?? Number(st.cfg.margen_default || 0.4) * 100) / 100;
+  if ($('#e_manual').checked) el.textContent = 'Precio manual: se guardará el precio que escribas.';
+  else if (costo != null) el.textContent = `Precio automático: ${money(Math.ceil(costo * (1 + m) / red) * red)} (costo + ${Math.round(m * 100)}%, redondeado a $${red}).`;
+  else el.textContent = 'Captura el costo para calcular el precio automático.';
+}
+
+// ---------- Servicios (admin) ----------
+async function viewServicios() {
+  const d = await q(sb.from('v_servicios_admin').select('*').order('nombre'));
+  st.svc = d;
+  $('#main').innerHTML = `<div class="row" style="margin-bottom:8px"><button class="btn primary" data-act="svcNuevo">Nuevo servicio</button></div>
+  <div class="card">${d.map(s => `<div class="line"><div class="t">${esc(s.nombre)} ${!s.activo ? '<span class="tag bad">inactivo</span>' : ''}<small>${esc(s.canal)}${s.incluido_en_consulta ? ' · incluido en consulta' : ''} · costo ${money(s.costo)}</small></div><b>${money(s.precio_publico)}</b><button class="btn sm" data-act="svcEditar" data-id="${s.id}">Editar</button></div>`).join('')}</div>`;
+}
+function modalServicio(s) {
+  const nuevo = !s; s = s || {canal:'enfermeria', incluido_en_consulta:false, activo:true}; st.edit = s;
+  modal(`<h2 style="margin-top:0">${nuevo ? 'Nuevo servicio' : esc(s.nombre)}</h2>
+  ${nuevo ? '<label>Nombre</label><input id="s_nombre">' : ''}
+  <label>Canal</label><select id="s_canal">${CANALES.map(([k, l]) => `<option value="${k}" ${s.canal === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  <div class="row"><div><label>Costo</label><input id="s_costo" type="number" step="0.01" value="${s.costo ?? ''}"></div><div><label>Precio público</label><input id="s_precio" type="number" step="0.01" value="${s.precio_publico ?? ''}"></div></div>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="s_inc" ${s.incluido_en_consulta ? 'checked' : ''}> Incluido en la consulta (cobra $0 si hay consulta y compra de medicamento aquí)</label>
+  ${nuevo ? '' : `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="s_act" ${s.activo ? 'checked' : ''}> Activo</label>`}
+  <p></p><div class="row"><button class="btn primary" data-act="guardarSvc" data-lock>Guardar</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+}
+
+// ---------- acciones ----------
+const H = {
+  async login() {
+    const {error} = await sb.auth.signInWithPassword({email:$('#em').value.trim(), password:$('#pw').value});
+    if (error) return toast('Correo o contraseña incorrectos', true);
+    await boot();
+  },
+  async logout() { await sb.auth.signOut(); st.perfil = null; viewLogin(); },
+  tab(d) { st.tab = d.k; vista(); },
+  pick1(d, b) { b.parentElement.querySelectorAll('.chip').forEach(x => x.classList.remove('on')); b.classList.add('on'); },
+  toggle(d, b) { b.classList.toggle('on'); },
+  async nuevaVisita() {
+    const canales = [...document.querySelectorAll('#f_canales .on')].map(b => b.dataset.v);
+    const turno = $('#f_turno .on')?.dataset.v || turnoActual();
+    if (!canales.length) throw new Error('Elige al menos un canal de ingreso');
+    const v = await q(sb.from('visitas').insert({paciente:$('#f_pac').value.trim() || null, edad:num($('#f_edad').value), telefono:$('#f_tel').value.trim() || null, turno, canales}).select('id').single());
+    toast('Folio #' + v.id + ' registrado');
+    await H.abrir({id:v.id});
+  },
+  async abrir(d) { st.vid = +d.id; st.busca = ''; $('#sheet').classList.add('open'); $('#sheetIn').innerHTML = '<div class="card">Cargando…</div>'; await renderVisita(); },
+  cerrar() { st.vid = null; $('#sheet').classList.remove('open'); if (['recepcion', 'atencion'].includes(st.tab)) cargarAbiertas(); },
+  async addServ(d) { await q(sb.from('visita_servicios').insert({visita_id:st.vid, servicio_id:+d.id})); await renderVisita(); },
+  async delServ(d) { await q(sb.from('visita_servicios').delete().eq('id', +d.id)); await renderVisita(); },
+  async addProd(d) {
+    const qty = parseFloat($('#qty').value); if (!(qty > 0)) throw new Error('Cantidad inválida');
+    await q(sb.from('visita_items').insert({visita_id:st.vid, producto_id:+d.id, cantidad:qty, cobrable:!$('#consumo').checked}));
+    st.busca = ''; toast('Agregado'); await renderVisita();
+  },
+  async delItem(d) { await q(sb.from('visita_items').update({anulado:true}).eq('id', +d.id)); await renderVisita(); },
+  async receta(d) { await q(sb.from('visitas').update({receta_surtida:d.v}).eq('id', st.vid)); await renderVisita(); },
+  async cobrar() {
+    const metodo = $('#metodo .on')?.dataset.v; if (!metodo) throw new Error('Elige el método de pago');
+    const total = num($('#total').value); if (total == null || total < 0) throw new Error('Total inválido');
+    await q(sb.rpc('cobrar_visita', {p_visita:st.vid, p_total:total, p_metodo:metodo, p_motivo:$('#motivo').value.trim() || null}));
+    toast('Cobro registrado: ' + money(total)); H.cerrar();
+  },
+  async cancelarVisita() {
+    if (!confirm('¿Cancelar esta visita? Se regresa el inventario.')) return;
+    await q(sb.rpc('cancelar_visita', {p_visita:st.vid})); toast('Visita cancelada'); H.cerrar();
+  },
+  async hacerCorte() {
+    const c = await q(sb.rpc('hacer_corte'));
+    toast('Corte #' + c.id + ': ' + money(c.total));
+    await exportarCorte(c); await viewCorte();
+  },
+  async bajarCorte(d) { await exportarCorte(await q(sb.from('cortes').select('*').eq('id', +d.id).single())); },
+  modalClose: cerrarModal,
+  invEditar(d) { modalProducto(st.inv.find(p => p.id == d.id)); },
+  invNuevo() { modalProducto(null); },
+  async guardarProd() {
+    const p = st.edit, nuevo = !p.id, manual = $('#e_manual').checked, costo = num($('#e_costo').value), mg = num($('#e_margen').value);
+    const upd = {costo, margen:mg != null ? mg / 100 : null, precio_manual:manual, stock_minimo:num($('#e_min').value) ?? 3, usos_por_unidad:num($('#e_usos').value) || 1,
+      nivel_control:num($('#e_niv').value), caducidad:$('#e_cad').value || null, se_cobra:$('#e_cobra').checked};
+    if (manual || costo == null) upd.precio_publico = num($('#e_precio').value);
+    if (nuevo) {
+      const nombre = $('#e_nombre').value.trim(); if (!nombre) throw new Error('Escribe el nombre');
+      await q(sb.from('productos').insert({...upd, nombre, categoria:$('#e_cat').value, unidad_base:$('#e_uni').value}));
+    } else {
+      upd.activo = $('#e_activo').checked;
+      await q(sb.from('productos').update(upd).eq('id', p.id));
+    }
+    cerrarModal(); toast('Guardado'); await cargarCatalogos(); await viewInventario();
+  },
+  invCompra() {
+    modal(`<h2 style="margin-top:0">Registrar compra</h2><datalist id="dl">${st.prods.map(p => `<option value="${esc(p.nombre)}">`).join('')}</datalist>
+    <label>Producto</label><input id="c_prod" list="dl" autocomplete="off"><div class="row"><div><label>Cantidad (unidad base)</label><input id="c_cant" type="number" step="any" inputmode="decimal"></div>
+    <div><label>Costo unitario</label><input id="c_costo" type="number" step="0.01" inputmode="decimal"></div></div><label>Ticket / factura (opcional)</label><input id="c_doc">
+    <p></p><div class="row"><button class="btn primary" data-act="guardarCompra" data-lock>Guardar y agregar otra</button><button class="btn" data-act="modalClose">Cerrar</button></div>`);
+  },
+  async guardarCompra() {
+    const p = st.prods.find(x => x.nombre === $('#c_prod').value); if (!p) throw new Error('Elige un producto de la lista');
+    const cant = num($('#c_cant').value); if (!(cant > 0)) throw new Error('Cantidad inválida');
+    await q(sb.rpc('registrar_compra', {p_producto:p.id, p_cantidad:cant, p_costo:num($('#c_costo').value), p_documento:$('#c_doc').value.trim() || null}));
+    toast('Compra registrada: ' + p.nombre); ['c_prod', 'c_cant', 'c_costo'].forEach(i => $('#' + i).value = ''); $('#c_prod').focus();
+  },
+  invConteo() {
+    modal(`<h2 style="margin-top:0">Conteo físico</h2><p class="muted">Escribe lo que contaste. Solo se ajustan los productos que llenes; el resto no cambia.</p>
+    <input id="k_q" placeholder="Buscar…" data-input="conteo"><div class="scroll" style="margin-top:8px;max-height:50vh"><table><tbody id="k_b"></tbody></table></div>
+    <p></p><div class="row"><button class="btn primary" data-act="guardarConteo" data-lock>Aplicar conteo</button><button class="btn" data-act="modalClose">Cerrar</button></div>`);
+    st.conteo = {}; renderConteo();
+  },
+  async guardarConteo() {
+    const ids = Object.keys(st.conteo).filter(k => st.conteo[k] !== '' && st.conteo[k] != null);
+    if (!ids.length) throw new Error('No capturaste ningún conteo');
+    for (const id of ids) await q(sb.rpc('registrar_conteo', {p_producto:+id, p_contado:Number(st.conteo[id]), p_motivo:'conteo físico'}));
+    cerrarModal(); toast(ids.length + ' productos ajustados'); await viewInventario();
+  },
+  async invCad() {
+    const d = await q(sb.from('v_caducidades').select('*'));
+    modal(`<h2 style="margin-top:0">Caducidades (próximos ${esc(st.cfg.dias_alerta_caducidad || 90)} días)</h2>${d.length ? d.map(x => `<div class="line"><div class="t">${esc(x.nombre)}</div><span class="tag ${x.dias_restantes < 0 ? 'bad' : 'warn'}">${x.dias_restantes < 0 ? 'vencido' : x.dias_restantes + ' días'}</span><span>${fmtFecha(x.caducidad + 'T12:00:00')}</span></div>`).join('') : '<p class="muted">Nada por caducar.</p>'}<p></p><button class="btn" data-act="modalClose">Cerrar</button>`);
+  },
+  async invRespaldo() {
+    toast('Preparando respaldo…');
+    const [prods, vis, mov] = await Promise.all([
+      q(sb.from('v_productos_admin').select('*').order('nombre')),
+      fetchAll(() => sb.from('v_tabla_integral').select('*').order('folio')),
+      fetchAll(() => sb.from('movimientos').select('*').order('id'))]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(prods), 'Productos');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vis.map(filaIntegral)), 'Visitas');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mov), 'Movimientos');
+    XLSX.writeFile(wb, `Respaldo_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  },
+  svcNuevo() { modalServicio(null); },
+  svcEditar(d) { modalServicio(st.svc.find(s => s.id == d.id)); },
+  async guardarSvc() {
+    const s = st.edit, nuevo = !s.id;
+    const upd = {canal:$('#s_canal').value, costo:num($('#s_costo').value), precio_publico:num($('#s_precio').value), incluido_en_consulta:$('#s_inc').checked};
+    if (nuevo) { const nombre = $('#s_nombre').value.trim(); if (!nombre) throw new Error('Escribe el nombre'); await q(sb.from('servicios').insert({...upd, nombre})); }
+    else { upd.activo = $('#s_act').checked; await q(sb.from('servicios').update(upd).eq('id', s.id)); }
+    cerrarModal(); toast('Guardado'); await cargarCatalogos(); await viewServicios();
+  }
+};
+function renderConteo() {
+  const t = norm($('#k_q')?.value || '').split(/\s+/).filter(Boolean);
+  $('#k_b').innerHTML = st.inv.filter(p => t.every(x => norm(p.nombre).includes(x))).slice(0, 60).map(p => `<tr><td>${esc(p.nombre)}<br><span class="muted" style="font-size:12px">en sistema: ${Number(p.stock)}</span></td><td style="width:110px"><input type="number" step="any" inputmode="decimal" data-cnt="${p.id}" value="${st.conteo[p.id] ?? ''}"></td></tr>`).join('');
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const fn = H[b.dataset.act]; if (!fn || b.disabled) return;
+  const lock = b.dataset.lock !== undefined; if (lock) b.disabled = true;
+  try { await fn(b.dataset, b); } catch (err) { toast(err.message || String(err), true); } finally { if (lock) b.disabled = false; }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'busca') showResultados();
+  else if (t.id === 'total') { const dif = Math.abs(num(t.value) - Number(t.dataset.sug)) > 0.001; $('#motivoBox').style.display = dif ? 'block' : 'none'; }
+  else if (t.dataset.input === 'inv') renderInv();
+  else if (t.dataset.input === 'prev') prevPrecio();
+  else if (t.dataset.input === 'conteo') renderConteo();
+  else if (t.dataset.cnt) st.conteo[t.dataset.cnt] = t.value;
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  try {
+    if (t.dataset.change === 'inv') renderInv();
+    else if (t.dataset.change === 'prev') prevPrecio();
+    else if (t.dataset.change === 'tcons') { await q(sb.from('visitas').update({tipo_consulta_id:t.value ? +t.value : null}).eq('id', st.vid)); toast('Guardado'); }
+  } catch (err) { toast(err.message || String(err), true); }
+});
+setInterval(() => { if (!st.vid && st.perfil && ['recepcion', 'atencion'].includes(st.tab) && !document.hidden) cargarAbiertas().catch(() => {}); }, 15000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+boot().catch(e => { app.innerHTML = '<div class="card login"><h1>No se pudo iniciar</h1><p>' + esc(e.message || e) + '</p></div>'; });
+</script>
+</body>
+</html>
