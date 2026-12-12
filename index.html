@@ -91,6 +91,7 @@ tr.clic{cursor:pointer}tr.clic:hover{background:#f8fafc}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
+const VERSION = '2026-12-12-b';
 const SB_URL = 'https://rtjntfvzbrxtvzicxnbl.supabase.co';
 const SB_KEY = 'sb_publishable_6Ja0vS9_dM3PpuBtCwP8Hw_PAe2X5RQ';
 const sb = window.__sb || supabase.createClient(SB_URL, SB_KEY);
@@ -196,13 +197,27 @@ async function cargarCatalogos() {
   st.kitComp = new Set(kits.map(k => k.componente_id));
   st.cfg = Object.fromEntries(cfg.map(c => [c.clave, c.valor]));
 }
+// Aviso cuando se publica una versión nueva (los celulares y navegadores guardan la página en caché)
+async function revisaVersion() {
+  try {
+    if (location.protocol === 'file:') return;
+    const r = await fetch(location.pathname + '?chk=' + Date.now(), {cache:'no-store'}); if (!r.ok) return;
+    const m = (await r.text()).match(/const VERSION = '([^']+)'/);
+    if (!m || m[1] === VERSION || $('#nuevaVer')) return;
+    const d = document.createElement('div'); d.id = 'nuevaVer';
+    d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:60;background:#b45309;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:center';
+    d.innerHTML = 'Hay una versión nueva de la plataforma. <button class="btn sm" style="color:#16202a" data-act="actualizarApp">Actualizar ahora</button>';
+    document.body.appendChild(d);
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && st.perfil) revisaVersion(); });
 function shell() {
   const tabs = TABS[st.perfil.rol];
-  app.innerHTML = `<header class="top"><h1>Clínica</h1><div class="sp"></div><small>${esc(st.perfil.nombre)} · ${esc(st.perfil.rol)}</small>
+  app.innerHTML = `<header class="top"><h1>Clínica</h1><div class="sp"></div><small>${esc(st.perfil.nombre)} · ${esc(st.perfil.rol)} · v${VERSION}</small>
     <button class="btn sm" data-act="logout">Salir</button></header>
     <nav class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-k="${k}" class="${k === st.tab ? 'on' : ''}">${l}</button>`).join('')}</nav>
     <main id="main"></main>`;
-  vista();
+  vista(); revisaVersion();
 }
 async function vista() {
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.k === st.tab));
@@ -482,6 +497,7 @@ const H = {
     await exportarCorte(c); await viewCorte();
   },
   async bajarCorte(d) { await exportarCorte(await q(sb.from('cortes').select('*').eq('id', +d.id).single())); },
+  actualizarApp() { location.replace(location.pathname + '?v=' + Date.now()); },
   modalClose: cerrarModal,
   invEditar(d) { modalProducto(st.inv.find(p => p.id == d.id)); },
   invNuevo() { modalProducto(null); },
