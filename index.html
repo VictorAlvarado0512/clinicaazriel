@@ -260,7 +260,7 @@ async function renderVisita() {
   <div class="card"><h3>Servicios</h3>
     ${servs.length ? servs.map(s => `<div class="line"><div class="t">${esc(s.servicios.nombre)}${incluido(s) ? ' <span class="tag ok">incluido en consulta</span>' : ''}${insumosDe(s.servicios.id).length ? `<small>Descuenta solo: ${insumosDe(s.servicios.id).map(txtInsumo).map(esc).join(' · ')}</small>` : ''}</div>
       <div>${incluido(s) ? money(0) : money(s.servicios.precio_publico)}</div>
-      ${abierta && puedeCobrar() ? `<button class="btn sm danger" data-act="delServ" data-id="${s.id}">Quitar</button>` : ''}</div>`).join('') : '<p class="muted">Sin servicios.</p>'}
+      ${abierta ? `<button class="btn sm danger" data-act="delServ" data-id="${s.id}">Quitar</button>` : ''}</div>`).join('') : '<p class="muted">Sin servicios.</p>'}
     ${abierta ? `<label>Agregar servicio</label><div class="chips">${st.servs.map(s => `<button class="chip sm" data-act="addServ" data-id="${s.id}">${esc(s.nombre)}</button>`).join('')}</div>` : ''}
     ${abierta && ['admin','recepcion','medico'].includes(st.perfil.rol) ? `<div class="row"><div><label>Tipo de consulta</label><select id="tcons" data-change="tcons"><option value="">—</option>${st.tipos.map(t => `<option value="${t.id}" ${v.tipo_consulta_id == t.id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
       <div><label>Receta surtida en farmacia</label><div class="chips" id="receta">${[['si','Sí'],['no','No'],['no_aplica','No aplica']].map(([k, l]) => `<button class="chip sm ${v.receta_surtida === k ? 'on' : ''}" data-act="receta" data-v="${k}">${l}</button>`).join('')}</div></div></div>` : ''}
@@ -269,7 +269,7 @@ async function renderVisita() {
   <div class="card"><h3>Productos y medicamentos</h3>
     ${activos.length ? activos.map(i => `<div class="line"><div class="t">${i.cantidad} × ${esc(i.productos.nombre)}<small>${esc(i.productos.unidad_base)}${i.precio_unitario > 0 ? '' : ' · solo consumo'}</small></div>
       <div>${money(i.cantidad * i.precio_unitario)}</div>
-      ${abierta && puedeCobrar() ? `<button class="btn sm danger" data-act="delItem" data-id="${i.id}">Quitar</button>` : ''}</div>`).join('') : '<p class="muted">Sin productos.</p>'}
+      ${abierta ? `<button class="btn sm danger" data-act="delItem" data-id="${i.id}">Quitar</button>` : ''}</div>`).join('') : '<p class="muted">Sin productos.</p>'}
     ${abierta ? `<label>Buscar producto</label><input id="busca" placeholder="Nombre del producto…" value="${esc(st.busca)}" autocomplete="off">
       <div class="row" style="align-items:center;margin-top:8px"><div style="flex:0 0 110px"><input id="qty" type="number" min="0" step="any" value="1" inputmode="decimal"></div>
       <label style="flex:1;margin:0;display:flex;gap:8px;align-items:center"><input type="checkbox" id="consumo"> Solo consumo (no se cobra)</label></div>
@@ -450,13 +450,21 @@ const H = {
   async abrir(d) { st.vid = +d.id; st.busca = ''; $('#sheet').classList.add('open'); $('#sheetIn').innerHTML = '<div class="card">Cargando…</div>'; await renderVisita(); },
   cerrar() { st.vid = null; $('#sheet').classList.remove('open'); if (['recepcion', 'atencion'].includes(st.tab)) cargarAbiertas(); },
   async addServ(d) { await q(sb.from('visita_servicios').insert({visita_id:st.vid, servicio_id:+d.id})); await renderVisita(); },
-  async delServ(d) { await q(sb.from('visita_servicios').delete().eq('id', +d.id)); await renderVisita(); },
+  async delServ(d, b) {
+    const nombre = b.closest('.line').querySelector('.t').firstChild.textContent.trim();
+    if (!confirm('¿Quitar «' + nombre + '» de esta visita? Sus insumos regresan al inventario.')) return;
+    await q(sb.from('visita_servicios').delete().eq('id', +d.id)); toast('Servicio quitado'); await renderVisita();
+  },
   async addProd(d) {
     const qty = parseFloat($('#qty').value); if (!(qty > 0)) throw new Error('Cantidad inválida');
     await q(sb.from('visita_items').insert({visita_id:st.vid, producto_id:+d.id, cantidad:qty, cobrable:!$('#consumo').checked}));
     st.busca = ''; toast('Agregado'); await renderVisita();
   },
-  async delItem(d) { await q(sb.from('visita_items').update({anulado:true}).eq('id', +d.id)); await renderVisita(); },
+  async delItem(d, b) {
+    const nombre = b.closest('.line').querySelector('.t').firstChild.textContent.trim();
+    if (!confirm('¿Quitar «' + nombre + '» de esta visita? Regresa al inventario.')) return;
+    await q(sb.from('visita_items').update({anulado:true}).eq('id', +d.id)); toast('Producto quitado'); await renderVisita();
+  },
   async receta(d) { await q(sb.from('visitas').update({receta_surtida:d.v}).eq('id', st.vid)); await renderVisita(); },
   async cobrar() {
     const metodo = $('#metodo .on')?.dataset.v; if (!metodo) throw new Error('Elige el método de pago');
