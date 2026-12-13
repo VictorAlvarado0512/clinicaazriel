@@ -96,7 +96,7 @@ details>summary{cursor:pointer;padding:6px 0}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
 <script>
-const VERSION = '2026-12-12-d';
+const VERSION = '2026-12-12-e';
 // Lo único que cambia entre pruebas y producción es config.js (no hay valores por defecto a propósito:
 // así una copia sin configurar nunca se conecta por accidente a la base real).
 const CFG = window.APP_CONFIG || {};
@@ -383,6 +383,10 @@ async function viewCorte() {
     ${METODOS.map(([k, l]) => `<div class="kpi"><span>${l}</span><b>${money(sum(k))}</b></div>`).join('')}</div>
     <div class="card"><button class="btn primary" data-act="hacerCorte" data-lock ${pend.length ? '' : 'disabled'}>Hacer corte y descargar Excel</button>
     <p class="muted">El corte cierra los cobros pendientes y baja un Excel con el detalle. Hazlo a las 2 pm y a las 9 pm. «Ambas» son cobros pagados parte en efectivo y parte con otro método: para cuadrar la caja de efectivo revisa esos cobros aparte.</p></div>
+    ${esAdmin() ? `<div class="card"><h3>Tabla integral completa (solo administración)</h3>
+      <p class="muted">Baja en un Excel todas las visitas con todo lo que captura la tabla integral, junto con el resumen de cobros y los cortes. Déjalo vacío para bajar todo, o elige fechas.</p>
+      <div class="row"><div><label>Desde</label><input id="ti_desde" type="date"></div><div><label>Hasta</label><input id="ti_hasta" type="date"></div></div>
+      <p></p><button class="btn" data-act="bajarIntegral" data-lock>Descargar tabla integral completa</button></div>` : ''}
     <h2>Cobros pendientes de corte</h2><div class="card">${pend.length ? pend.map(v => `<div class="line"><div class="t">#${v.id} · ${esc(v.paciente || 'Venta directa')}<small>${fmtHora(v.fecha)} · ${esc(metLabel(v.metodo_pago))}</small></div><b>${money(v.total_cobrado)}</b></div>`).join('') : '<p class="muted">Nada pendiente.</p>'}</div>
     <h2>Cortes anteriores</h2><div class="card">${cortes.length ? cortes.map(c => `<div class="line"><div class="t">Corte #${c.id} · ${fmtFH(c.fecha)}<small>${c.visitas} visitas · efectivo ${money(c.efectivo)} · tarjeta ${money(c.tarjeta)} · transf. ${money(c.transferencia)}${Number(c.mixto) > 0 ? ' · ambas ' + money(c.mixto) : ''}</small></div><b>${money(c.total)}</b><button class="btn sm" data-act="bajarCorte" data-id="${c.id}">Excel</button></div>`).join('') : '<p class="muted">Aún no hay cortes.</p>'}</div>`;
 }
@@ -568,6 +572,26 @@ const H = {
     const c = await q(sb.rpc('hacer_corte'));
     toast('Corte #' + c.id + ': ' + money(c.total));
     await exportarCorte(c); await viewCorte();
+  },
+  async bajarIntegral() {
+    if (!esAdmin()) throw new Error('Solo la administración puede descargar la tabla integral');
+    const d1 = $('#ti_desde').value, d2 = $('#ti_hasta').value;
+    if (d1 && d2 && d1 > d2) throw new Error('La fecha «Desde» no puede ser posterior a «Hasta»');
+    const ini = d1 ? new Date(d1 + 'T00:00:00') : null, fin = d2 ? new Date(d2 + 'T00:00:00') : null;
+    if (fin) fin.setDate(fin.getDate() + 1); // incluye todo el día «Hasta»
+    const rows = await fetchAll(() => { let b = sb.from('v_tabla_integral').select('*'); if (ini) b = b.gte('fecha', ini.toISOString()); if (fin) b = b.lt('fecha', fin.toISOString()); return b.order('folio'); });
+    if (!rows.length) throw new Error('No hay visitas en ese periodo');
+    const cortes = await fetchAll(() => sb.from('cortes').select('*').order('id'));
+    const cob = rows.filter(r => r.estado === 'cobrada'), suma = m => cob.filter(r => !m || r.metodo_pago === m).reduce((a, r) => a + Number(r.total_cobrado || 0), 0);
+    const cuenta = e => rows.filter(r => r.estado === e).length;
+    const res = [['Tabla integral completa'], ['Periodo', (d1 || 'inicio') + ' a ' + (d2 || 'hoy')], ['Generado', fmtFH(new Date())], ['Visitas en total', rows.length], ['Cobradas', cuenta('cobrada')], ['Abiertas', cuenta('abierta')], ['Canceladas', cuenta('cancelada')], [],
+      ['Total cobrado', suma()], ...METODOS.map(([k, l]) => [l, suma(k)])];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(res), 'Resumen');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(filaIntegral)), 'Tabla integral');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cortes.map(c => ({Corte:c.id, Fecha:fmtFH(c.fecha), Desde:fmtFH(c.desde), Hasta:fmtFH(c.hasta), Visitas:c.visitas, Total:Number(c.total), Efectivo:Number(c.efectivo), Tarjeta:Number(c.tarjeta), Transferencia:Number(c.transferencia), Ambas:Number(c.mixto || 0)}))), 'Cortes');
+    XLSX.writeFile(wb, `Tabla_integral_${ES_PRUEBAS ? 'PRUEBAS_' : ''}${new Date().toISOString().slice(0, 10)}.xlsx`);
+    toast('Tabla integral descargada: ' + rows.length + ' visitas');
   },
   async bajarCorte(d) { await exportarCorte(await q(sb.from('cortes').select('*').eq('id', +d.id).single())); },
   actualizarApp() { location.replace(location.pathname + '?v=' + Date.now()); },
