@@ -96,7 +96,7 @@ details>summary{cursor:pointer;padding:6px 0}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
 <script>
-const VERSION = '2026-12-12-f';
+const VERSION = '2026-12-12-g';
 // Lo único que cambia entre pruebas y producción es config.js (no hay valores por defecto a propósito:
 // así una copia sin configurar nunca se conecta por accidente a la base real).
 const CFG = window.APP_CONFIG || {};
@@ -391,7 +391,7 @@ async function viewCorte() {
     <div class="card"><button class="btn primary" data-act="hacerCorte" data-lock ${pend.length ? '' : 'disabled'}>Hacer corte y descargar Excel</button>
     <p class="muted">El corte cierra los cobros pendientes y baja un Excel con el detalle. Hazlo a las 2 pm y a las 9 pm. «Ambas» son cobros pagados parte en efectivo y parte con otro método: para cuadrar la caja de efectivo revisa esos cobros aparte.</p></div>
     ${esAdmin() ? `<div class="card"><h3>Tabla integral completa (solo administración)</h3>
-      <p class="muted">Baja en un Excel todas las visitas con todo lo que captura la tabla integral, junto con el resumen de cobros y los cortes. Déjalo vacío para bajar todo, o elige fechas.</p>
+      <p class="muted">Baja en un Excel todo lo de cada atención: la tabla integral, cada producto y servicio, los materiales que salieron del inventario con su costo, los signos vitales, lo que se quitó y los cortes. Déjalo vacío para bajar todo, o elige fechas.</p>
       <div class="row"><div><label>Desde</label><input id="ti_desde" type="date"></div><div><label>Hasta</label><input id="ti_hasta" type="date"></div></div>
       <p></p><button class="btn" data-act="bajarIntegral" data-lock>Descargar tabla integral completa</button></div>` : ''}
     <h2>Cobros pendientes de corte</h2><div class="card">${pend.length ? pend.map(v => `<div class="line"><div class="t">#${v.id} · ${esc(v.paciente || 'Venta directa')}<small>${fmtHora(v.fecha)} · ${esc(metLabel(v.metodo_pago))}</small></div><b>${money(v.total_cobrado)}</b></div>`).join('') : '<p class="muted">Nada pendiente.</p>'}</div>
@@ -588,17 +588,57 @@ const H = {
     if (fin) fin.setDate(fin.getDate() + 1); // incluye todo el día «Hasta»
     const rows = await fetchAll(() => { let b = sb.from('v_tabla_integral').select('*'); if (ini) b = b.gte('fecha', ini.toISOString()); if (fin) b = b.lt('fecha', fin.toISOString()); return b.order('folio'); });
     if (!rows.length) throw new Error('No hay visitas en ese periodo');
-    const cortes = await fetchAll(() => sb.from('cortes').select('*').order('id'));
+    const folios = new Set(rows.map(r => r.folio)), minF = rows[0].folio, maxF = rows[rows.length - 1].folio; // el folio crece con el tiempo
+    const rango = (t, col, sel = '*') => fetchAll(() => sb.from(t).select(sel).gte(col, minF).lte(col, maxF).order('id'));
+    const [vis, items, servs, movs, svit, bit, prods, svcs, perf, cortes] = await Promise.all([
+      rango('visitas', 'id', 'id,registro,cobrada_en,motivo_ajuste'), rango('visita_items', 'visita_id'), rango('visita_servicios', 'visita_id'),
+      rango('movimientos', 'visita_id'), rango('signos_vitales', 'visita_id'), rango('bitacora', 'visita_id'),
+      fetchAll(() => sb.from('v_productos_admin').select('id,nombre,categoria,unidad_base,costo').order('id')),
+      fetchAll(() => sb.from('v_servicios_admin').select('id,nombre,canal,incluido_en_consulta,precio_publico,costo').order('id')),
+      q(sb.from('perfiles').select('id,nombre')).then(x => Array.isArray(x) ? x : (x ? [x] : [])),
+      fetchAll(() => sb.from('cortes').select('*').order('id'))
+    ]);
+    const quien = id => (perf.find(u => u.id === id) || {}).nombre || '';
+    const P = new Map(prods.map(x => [x.id, x])), S = new Map(svcs.map(x => [x.id, x])), V = new Map(vis.map(x => [x.id, x]));
+    const enRango = x => folios.has(x.visita_id);
+    const it = items.filter(enRango), sv = servs.filter(enRango), mv = movs.filter(enRango);
+    const sn = v => v ? 'sí' : 'no';
+    // Materiales: lo que salió (o regresó) del inventario por cada atención, con su origen
+    const itemPorId = new Map(it.map(x => [x.id, x])), svPorId = new Map(sv.map(x => [x.id, x]));
+    const origen = m => {
+      if (m.item_id && itemPorId.has(m.item_id)) { const x = itemPorId.get(m.item_id); return (x.cobrable ? 'Producto vendido: ' : 'Producto solo consumo: ') + ((P.get(x.producto_id) || {}).nombre || ''); }
+      if (m.vs_id && svPorId.has(m.vs_id)) return 'Servicio: ' + ((S.get(svPorId.get(m.vs_id).servicio_id) || {}).nombre || '');
+      return 'Otro';
+    };
+    const costoMov = m => -Number(m.cantidad) * Number((P.get(m.producto_id) || {}).costo || 0);
+    const costoPorVisita = {}, sinCosto = new Set();
+    for (const m of mv) { costoPorVisita[m.visita_id] = (costoPorVisita[m.visita_id] || 0) + costoMov(m); if (P.get(m.producto_id) && P.get(m.producto_id).costo == null) sinCosto.add(m.visita_id); }
+    const atenciones = rows.map(r => { const v = V.get(r.folio) || {}, c = Math.round((costoPorVisita[r.folio] || 0) * 100) / 100;
+      return {...filaIntegral(r), 'Registrada por':quien(v.registro), 'Cobrada en':v.cobrada_en ? fmtFH(v.cobrada_en) : '', 'Motivo de ajuste':v.motivo_ajuste || '',
+        'Costo de materiales':c, 'Utilidad estimada':r.estado === 'cobrada' ? Math.round((Number(r.total_cobrado || 0) - c) * 100) / 100 : '', 'Costo incompleto (faltan costos)':sn(sinCosto.has(r.folio))}; });
+    // Detalle: una fila por producto y por servicio de cada atención
+    const tieneCons = {}, tieneFarm = {};
+    for (const x of sv) if ((S.get(x.servicio_id) || {}).canal === 'consulta') tieneCons[x.visita_id] = true;
+    for (const x of it) if (!x.anulado && x.cobrable && (P.get(x.producto_id) || {}).categoria === 'farmacia') tieneFarm[x.visita_id] = true;
+    const detalle = [
+      ...it.map(x => { const pr = P.get(x.producto_id) || {}; return {Folio:x.visita_id, Tipo:'Producto', Concepto:pr.nombre || '', 'Categoría o canal':pr.categoria || '', Cantidad:Number(x.cantidad), Unidad:pr.unidad_base || '', 'Precio unitario':Number(x.precio_unitario || 0), Importe:x.cobrable && !x.anulado ? Number(x.cantidad) * Number(x.precio_unitario || 0) : 0, Cobrable:sn(x.cobrable), 'Incluido en consulta':'', Estado:x.anulado ? 'Quitado' : 'Activo', 'Agregado por':quien(x.agregado_por), 'Fecha y hora':fmtFH(x.fecha), 'Quitado por':quien(x.anulado_por), 'Quitado en':x.anulado_en ? fmtFH(x.anulado_en) : ''}; }),
+      ...sv.map(x => { const sc = S.get(x.servicio_id) || {}, inc = !!sc.incluido_en_consulta && !!tieneCons[x.visita_id] && !!tieneFarm[x.visita_id]; return {Folio:x.visita_id, Tipo:'Servicio', Concepto:sc.nombre || '', 'Categoría o canal':sc.canal || '', Cantidad:Number(x.cantidad), Unidad:'', 'Precio unitario':Number(sc.precio_publico || 0), Importe:inc ? 0 : Number(x.cantidad) * Number(sc.precio_publico || 0), Cobrable:'sí', 'Incluido en consulta':sn(inc), Estado:'Activo', 'Agregado por':quien(x.agregado_por), 'Fecha y hora':'', 'Quitado por':'', 'Quitado en':''}; })
+    ].sort((a, b) => a.Folio - b.Folio);
+    const materiales = mv.map(m => { const pr = P.get(m.producto_id) || {}; return {Folio:m.visita_id, 'Fecha y hora':fmtFH(m.fecha), Producto:pr.nombre || '', 'Categoría':pr.categoria || '', Movimiento:m.tipo, Origen:origen(m), 'Cantidad (unidad base)':Number(m.cantidad), Unidad:pr.unidad_base || '', 'Costo unitario actual':pr.costo == null ? '' : Number(pr.costo), 'Costo total':pr.costo == null ? '' : Math.round(costoMov(m) * 100) / 100, Usuario:quien(m.usuario)}; });
+    const signos = svit.filter(enRango).map(t => ({Folio:t.visita_id, 'Fecha y hora':fmtFH(t.fecha), 'Registró':quien(t.usuario), 'T/A (mmHg)':t.ta_sistolica != null ? t.ta_sistolica + '/' + t.ta_diastolica : '', 'FC (lpm)':t.fc, 'SpO2 (%)':t.spo2, 'Temperatura (°C)':t.temperatura, 'Glucosa (mg/dL)':t.glucosa, 'Peso (kg)':t.peso, 'Talla (cm)':t.talla}));
+    const bitacora = bit.filter(enRango).map(b => ({Fecha:fmtFH(b.fecha), Usuario:quien(b.usuario), 'Acción':b.accion, Folio:b.visita_id, Detalle:b.detalle}));
     const cob = rows.filter(r => r.estado === 'cobrada'), suma = m => cob.filter(r => !m || r.metodo_pago === m).reduce((a, r) => a + Number(r.total_cobrado || 0), 0);
-    const cuenta = e => rows.filter(r => r.estado === e).length;
+    const cuenta = e => rows.filter(r => r.estado === e).length, costoTot = cob.reduce((a, r) => a + (costoPorVisita[r.folio] || 0), 0);
     const res = [['Tabla integral completa'], ['Periodo', (d1 || 'inicio') + ' a ' + (d2 || 'hoy')], ['Generado', fmtFH(new Date())], ['Visitas en total', rows.length], ['Cobradas', cuenta('cobrada')], ['Abiertas', cuenta('abierta')], ['Canceladas', cuenta('cancelada')], [],
-      ['Total cobrado', suma()], ...METODOS.map(([k, l]) => [l, suma(k)])];
-    const wb = XLSX.utils.book_new();
+      ['Total cobrado', suma()], ...METODOS.map(([k, l]) => [l, suma(k)]), [], ['Costo de materiales (visitas cobradas, con costos actuales)', Math.round(costoTot * 100) / 100], ['Utilidad estimada', Math.round((suma() - costoTot) * 100) / 100], [],
+      ['Hojas: Tabla integral (una fila por atención) · Detalle (cada producto y servicio) · Materiales (movimientos de inventario de cada atención) · Signos vitales · Bitacora (incluye lo que se quitó) · Cortes'],
+      ['Notas: el costo usa el costo actual de cada producto; si falta capturarlo, la atención aparece como «costo incompleto». Los precios de los servicios son los del catálogo actual. Esta hoja contiene datos de salud: manéjala con cuidado.']];
+    const wb = XLSX.utils.book_new(), hoja = (n, a) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(a), n);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(res), 'Resumen');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(filaIntegral)), 'Tabla integral');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cortes.map(c => ({Corte:c.id, Fecha:fmtFH(c.fecha), Desde:fmtFH(c.desde), Hasta:fmtFH(c.hasta), Visitas:c.visitas, Total:Number(c.total), Efectivo:Number(c.efectivo), Tarjeta:Number(c.tarjeta), Transferencia:Number(c.transferencia), Ambas:Number(c.mixto || 0)}))), 'Cortes');
+    hoja('Tabla integral', atenciones); hoja('Detalle', detalle); hoja('Materiales', materiales); hoja('Signos vitales', signos); hoja('Bitacora', bitacora);
+    hoja('Cortes', cortes.map(c => ({Corte:c.id, Fecha:fmtFH(c.fecha), Desde:fmtFH(c.desde), Hasta:fmtFH(c.hasta), Visitas:c.visitas, Total:Number(c.total), Efectivo:Number(c.efectivo), Tarjeta:Number(c.tarjeta), Transferencia:Number(c.transferencia), Ambas:Number(c.mixto || 0)})));
     XLSX.writeFile(wb, `Tabla_integral_${ES_PRUEBAS ? 'PRUEBAS_' : ''}${new Date().toISOString().slice(0, 10)}.xlsx`);
-    toast('Tabla integral descargada: ' + rows.length + ' visitas');
+    toast('Descargado: ' + rows.length + ' visitas, ' + detalle.length + ' renglones, ' + materiales.length + ' movimientos de inventario');
   },
   async bajarCorte(d) { await exportarCorte(await q(sb.from('cortes').select('*').eq('id', +d.id).single())); },
   actualizarApp() { location.replace(location.pathname + '?v=' + Date.now()); },
