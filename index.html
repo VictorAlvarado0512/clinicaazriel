@@ -96,7 +96,7 @@ details>summary{cursor:pointer;padding:6px 0}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
 <script>
-const VERSION = '2026-12-12-e';
+const VERSION = '2026-12-12-f';
 // Lo único que cambia entre pruebas y producción es config.js (no hay valores por defecto a propósito:
 // así una copia sin configurar nunca se conecta por accidente a la base real).
 const CFG = window.APP_CONFIG || {};
@@ -325,6 +325,13 @@ async function renderVisita() {
   const tieneConsulta = servs.some(s => s.servicios.canal === 'consulta');
   const tieneFarm = activos.some(i => i.cobrable && i.precio_unitario > 0);
   const incluido = s => s.servicios.incluido_en_consulta && tieneConsulta && tieneFarm;
+  // Si un servicio de los que van incluidos se cobra completo, la pantalla dice por qué
+  const motivoCompleto = s => {
+    const inc = s.servicios.incluido_en_consulta;
+    if (inc === undefined) return 'No se pudo leer si va incluido en la consulta';
+    if (!inc || incluido(s)) return '';
+    return !tieneConsulta ? 'Se cobra completo: la visita no tiene consulta' : 'Se cobra completo: falta un medicamento de farmacia con precio';
+  };
   const estTag = {abierta:'', cobrada:'ok', cancelada:'bad'}[v.estado];
   $('#sheetIn').innerHTML = `
   <div class="card"><div class="row" style="align-items:center"><div style="flex:3"><h2 style="margin:0">#${v.id} · ${esc(v.paciente || 'Venta directa')}</h2>
@@ -334,7 +341,7 @@ async function renderVisita() {
 
   ${signosCard}
   <div class="card"><h3>Servicios</h3>
-    ${servs.length ? servs.map(s => `<div class="line"><div class="t">${esc(s.servicios.nombre)}${incluido(s) ? ' <span class="tag ok">incluido en consulta</span>' : ''}${insumosDe(s.servicios.id).length ? `<small>Descuenta solo: ${insumosDe(s.servicios.id).map(txtInsumo).map(esc).join(' · ')}</small>` : ''}</div>
+    ${servs.length ? servs.map(s => `<div class="line"><div class="t">${esc(s.servicios.nombre)}${incluido(s) ? ' <span class="tag ok">incluido en consulta</span>' : ''}${motivoCompleto(s) ? `<small style="color:#b45309">${esc(motivoCompleto(s))}</small>` : ''}${insumosDe(s.servicios.id).length ? `<small>Descuenta solo: ${insumosDe(s.servicios.id).map(txtInsumo).map(esc).join(' · ')}</small>` : ''}</div>
       <div>${incluido(s) ? money(0) : money(s.servicios.precio_publico)}</div>
       ${abierta ? `<button class="btn sm danger" data-act="delServ" data-id="${s.id}">Quitar</button>` : ''}</div>`).join('') : '<p class="muted">Sin servicios.</p>'}
     ${abierta ? `<label>Agregar servicio</label><div class="chips">${st.servs.map(s => `<button class="chip sm" data-act="addServ" data-id="${s.id}">${esc(s.nombre)}</button>`).join('')}</div>` : ''}
