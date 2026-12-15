@@ -101,7 +101,7 @@ details>summary{cursor:pointer;padding:6px 0}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
 <script>
-const VERSION = '2026-12-13-h';
+const VERSION = '2026-12-14-i';
 // Lo único que cambia entre pruebas y producción es config.js (no hay valores por defecto a propósito:
 // así una copia sin configurar nunca se conecta por accidente a la base real).
 const CFG = window.APP_CONFIG || {};
@@ -273,6 +273,12 @@ async function vista() {
 }
 
 // ---------- Recepción ----------
+// Lista de servicios filtrable: cada palabra escrita debe aparecer en el nombre (sin acentos ni mayúsculas)
+function chipsServ(texto) {
+  const t = norm(texto).split(/\s+/).filter(Boolean);
+  const l = st.servs.filter(s => { const n = norm(s.nombre); return t.every(x => n.includes(x)); }).sort(alfa);
+  return l.length ? l.map(s => `<button class="chip sm" data-act="addServ" data-id="${s.id}">${esc(s.nombre)}</button>`).join('') : '<span class="muted">Sin resultados. Revisa el nombre o créalo en Servicios.</span>';
+}
 async function viewRecepcion() {
   const t = turnoActual();
   $('#main').innerHTML = `<div class="card"><h2 style="margin-top:0">Nuevo ingreso</h2>
@@ -350,7 +356,7 @@ async function renderVisita() {
     ${servs.length ? servs.map(s => `<div class="line"><div class="t">${esc(s.servicios.nombre)}${incluido(s) ? ' <span class="tag ok">incluido en consulta</span>' : ''}${motivoCompleto(s) ? `<small style="color:#b45309">${esc(motivoCompleto(s))}</small>` : ''}${insumosDe(s.servicios.id).length ? `<small>Descuenta solo: ${insumosDe(s.servicios.id).map(txtInsumo).map(esc).join(' · ')}</small>` : ''}</div>
       <div>${incluido(s) ? money(0) : money(s.servicios.precio_publico)}</div>
       ${abierta ? `<button class="btn sm danger" data-act="delServ" data-id="${s.id}">Quitar</button>` : ''}</div>`).join('') : '<p class="muted">Sin servicios.</p>'}
-    ${abierta ? `<label>Agregar servicio</label><div class="chips">${st.servs.map(s => `<button class="chip sm" data-act="addServ" data-id="${s.id}">${esc(s.nombre)}</button>`).join('')}</div>` : ''}
+    ${abierta ? `<label>Agregar servicio</label><input id="svq" data-input="svq" placeholder="Buscar servicio… (Enter agrega si hay uno solo)" autocomplete="off"><div class="chips" id="svlist" style="max-height:190px;overflow:auto;margin-top:6px">${chipsServ('')}</div>` : ''}
     ${abierta && ['admin','recepcion','medico'].includes(st.perfil.rol) ? `<div class="row"><div><label>Tipo de consulta</label><select id="tcons" data-change="tcons"><option value="">—</option>${st.tipos.map(t => `<option value="${t.id}" ${v.tipo_consulta_id == t.id ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
       <div><label>Receta surtida en farmacia</label><div class="chips" id="receta">${[['si','Sí'],['no','No'],['no_aplica','No aplica']].map(([k, l]) => `<button class="chip sm ${v.receta_surtida === k ? 'on' : ''}" data-act="receta" data-v="${k}">${l}</button>`).join('')}</div></div></div>` : ''}
   </div>
@@ -1427,8 +1433,10 @@ document.addEventListener('input', e => {
   else if (t.dataset.input === 'prev') prevPrecio();
   else if (t.dataset.cnt) { cntPon(+t.dataset.cnt, t.value === '' ? '' : t.value); }
   else if (t.id === 'cq') { st.cnt.q = t.value; conteoLista(); }
+  else if (t.id === 'svq') { const l = $('#svlist'); if (l) l.innerHTML = chipsServ(t.value); }
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'svq') { e.preventDefault(); const bs = document.querySelectorAll('#svlist [data-act="addServ"]'); if (bs.length === 1) bs[0].click(); return; }
   if (e.key !== 'Enter' || !e.target.dataset || !e.target.dataset.cnt) return;
   e.preventDefault();
   const inputs = [...document.querySelectorAll('#conteo [data-cnt]')].filter(i => !i.closest('.fam.cerrada'));
