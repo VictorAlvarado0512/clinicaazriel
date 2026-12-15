@@ -60,6 +60,11 @@ tr.clic{cursor:pointer}tr.clic:hover{background:#f8fafc}
 .login{max-width:380px;margin:12vh auto}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
 .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}.kpi b{display:block;font-size:20px}.kpi span{font-size:12px;color:var(--mut)}
+.subnav{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:6px;-webkit-overflow-scrolling:touch}.subnav .chip{flex:0 0 auto;white-space:nowrap}
+.kpi small{display:block;font-size:11px;color:var(--mut);margin-top:3px;line-height:1.3}
+.bars .b{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px}.bars .b span{flex:0 0 38%;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bars .b i{display:block;height:12px;border-radius:6px;min-width:2px}.bars .b b{white-space:nowrap}
+.tbl th.n,.tbl td.n{text-align:right;white-space:nowrap}.tbl tr.sec td{background:#eef6f5;color:var(--pri2);font-weight:700;text-transform:uppercase;font-size:12px}.tbl tr.tot td{font-weight:700;background:#f8fafc}
+details summary{cursor:pointer;padding:8px 0}
 .grp td{background:#eef6f5;color:var(--pri2);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.03em}
 .grp.cat td{background:var(--pri);color:#fff}
 #conteo{position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:25;display:none}
@@ -96,7 +101,7 @@ details>summary{cursor:pointer;padding:6px 0}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
 <script>
-const VERSION = '2026-12-12-g';
+const VERSION = '2026-12-13-h';
 // Lo único que cambia entre pruebas y producción es config.js (no hay valores por defecto a propósito:
 // así una copia sin configurar nunca se conecta por accidente a la base real).
 const CFG = window.APP_CONFIG || {};
@@ -121,7 +126,8 @@ const UNIDADES = ['pieza','caja','ampolleta','frasco'];
 const METODOS = [['efectivo','Efectivo'],['tarjeta','Tarjeta'],['transferencia','Transferencia'],['mixto','Ambas']];
 const metLabel = m => (METODOS.find(x => x[0] === m) || [m, m])[1];
 const TABS = {
-  admin: [['recepcion','Recepción'],['atencion','Atención'],['corte','Corte'],['inventario','Inventario'],['catalogo','Servicios']],
+  admin: [['recepcion','Recepción'],['atencion','Atención'],['corte','Corte'],['inventario','Inventario'],['catalogo','Servicios'],['fin','Finanzas']],
+  direccion: [['fin','Finanzas']],
   recepcion: [['recepcion','Recepción'],['atencion','Atención'],['corte','Corte']],
   enfermeria: [['atencion','Atención']],
   medico: [['atencion','Atención']]
@@ -262,7 +268,7 @@ function shell() {
 }
 async function vista() {
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.k === st.tab));
-  const v = {recepcion:viewRecepcion, atencion:viewAtencion, corte:viewCorte, inventario:viewInventario, catalogo:viewServicios}[st.tab];
+  const v = {recepcion:viewRecepcion, atencion:viewAtencion, corte:viewCorte, inventario:viewInventario, catalogo:viewServicios, fin:viewFinanzas}[st.tab];
   try { await v(); } catch (e) { toast(e.message || String(e), true); }
 }
 
@@ -659,7 +665,8 @@ const H = {
     }
     cerrarModal(); toast('Guardado'); await cargarCatalogos(); await viewInventario();
   },
-  invCompra() {
+  async invCompra() {
+    if (esAdmin()) { try { await finBase(); st.fin.compra = []; modalCompraFin(); return; } catch (e) { /* base sin migración 07: se usa el formulario clásico */ } }
     modal(`<h2 style="margin-top:0">Registrar compra</h2><datalist id="dl">${st.prods.map(p => `<option value="${esc(p.nombre)}">`).join('')}</datalist>
     <label>Producto</label><input id="c_prod" list="dl" autocomplete="off"><div class="row"><div><label>Cantidad (unidad base)</label><input id="c_cant" type="number" step="any" inputmode="decimal"></div>
     <div><label>Costo unitario</label><input id="c_costo" type="number" step="0.01" inputmode="decimal"></div></div><label>Ticket / factura (opcional)</label><input id="c_doc">
@@ -774,11 +781,13 @@ const H = {
       q(sb.from('v_productos_admin').select('*').order('nombre')).then(arr), peq('familias'), q(sb.from('v_servicios_admin').select('*').order('nombre')).then(arr),
       peq('servicios_componentes'), peq('kits_componentes'), grande('v_tabla_integral', 'folio'), grande('visita_items', 'id'), grande('visita_servicios', 'id'),
       grande('movimientos', 'id'), peq('cortes'), grande('conteos', 'id'), grande('bitacora', 'id'), grande('historial_precios', 'id'), peq('perfiles'), peq('config'), grande('signos_vitales', 'id').catch(() => [])]);
+    const finHojas = []; for (const [n, t] of [['Fin cuentas', 'fin_cuentas'], ['Fin categorias', 'fin_categorias'], ['Fin proveedores', 'fin_proveedores'], ['Fin gastos', 'fin_gastos'], ['Fin pagos', 'fin_pagos'], ['Fin movimientos', 'fin_movs'], ['Fin cierres', 'fin_cierres'], ['Fin auditoria', 'fin_auditoria'], ['Fin config', 'fin_config']]) { try { finHojas.push([n, await grande(t, t === 'fin_config' ? 'clave' : 'id')]); } catch (e) {} }
     const wb = XLSX.utils.book_new();
     const hoja = (n, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(arr(rows).map(plano)), n);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Respaldo de la plataforma'], ['Fecha', new Date().toLocaleString('es-MX')], ['Versión', VERSION], ['Entorno', ES_PRUEBAS ? 'pruebas' : 'producción'], ['Generado por', st.perfil.nombre]]), 'Info');
     hoja('Productos', prods); hoja('Familias', fams); hoja('Servicios', svcs); hoja('Insumos de servicios', ins); hoja('Kits', kits);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vis.map(filaIntegral)), 'Visitas');
+    finHojas.forEach(([n, r]) => hoja(n, r));
     hoja('Productos en visitas', items); hoja('Servicios en visitas', vsv); hoja('Movimientos', mov); hoja('Cortes', cortes);
     hoja('Conteos', conteos); hoja('Bitacora', bit); hoja('Historial de precios', hist); hoja('Usuarios', perf); hoja('Config', cfg); hoja('Signos vitales', svit);
     XLSX.writeFile(wb, `Respaldo_${ES_PRUEBAS ? 'PRUEBAS_' : ''}${new Date().toISOString().slice(0, 10)}.xlsx`);
@@ -881,6 +890,529 @@ function modalFamilias() {
     <p></p><button class="btn" data-act="modalClose">Cerrar</button>`);
 }
 
+// ---------- Administración y Finanzas ----------
+// Todo sale de movimientos reales (visitas cobradas, gastos, pagos, compras, movimientos de cuenta). Los permisos y los
+// cálculos viven en la base de datos (migración 07); aquí solo se captura y se muestra. Dirección ve, administración opera.
+const puedeFin = () => ['admin', 'direccion'].includes(st.perfil?.rol);
+const finEscribe = () => esAdmin();
+const FIN_SECS = [['resumen', 'Resumen'], ['ingresos', 'Ingresos'], ['gastos', 'Gastos'], ['caja', 'Caja y bancos'], ['proveedores', 'Proveedores'], ['porpagar', 'Por pagar'], ['reportes', 'Reportes'], ['config', 'Configuración']];
+const FIN_PERIODOS = [['hoy', 'Hoy'], ['semana', 'Esta semana'], ['mes', 'Este mes'], ['mesant', 'Mes anterior'], ['trim', 'Este trimestre'], ['anio', 'Este año'], ['custom', 'Personalizado']];
+const FIN_METODOS_PAGO = ['Efectivo', 'Transferencia', 'Tarjeta', 'Cheque', 'Otro'];
+st.fin = {sec:'resumen', per:'mes', desde:'', hasta:'', cuentas:[], cats:[], provs:[], reporte:'er', gFiltro:'todos', gBusca:'', compra:[]};
+const isoF = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const parseF = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const sumaDias = (s, n) => { const d = parseF(s); d.setDate(d.getDate() + n); return isoF(d); };
+const fechaCorta = s => s ? parseF(String(s).slice(0, 10)).toLocaleDateString('es-MX', {day:'2-digit', month:'short', year:'numeric'}) : '';
+function rangoPeriodo(per, d1, d2) {
+  const hoy = new Date(), y = hoy.getFullYear(), m = hoy.getMonth();
+  if (per === 'hoy') return [isoF(hoy), isoF(hoy)];
+  if (per === 'semana') { const dow = (hoy.getDay() + 6) % 7; const a = new Date(hoy); a.setDate(hoy.getDate() - dow); const b = new Date(a); b.setDate(a.getDate() + 6); return [isoF(a), isoF(b)]; }
+  if (per === 'mes') return [isoF(new Date(y, m, 1)), isoF(new Date(y, m + 1, 0))];
+  if (per === 'mesant') return [isoF(new Date(y, m - 1, 1)), isoF(new Date(y, m, 0))];
+  if (per === 'trim') { const q0 = Math.floor(m / 3) * 3; return [isoF(new Date(y, q0, 1)), isoF(new Date(y, q0 + 3, 0))]; }
+  if (per === 'anio') return [isoF(new Date(y, 0, 1)), isoF(new Date(y, 11, 31))];
+  return [d1 || isoF(new Date(y, m, 1)), d2 || isoF(hoy)];
+}
+const rangoFin = () => rangoPeriodo(st.fin.per, st.fin.desde, st.fin.hasta);
+// Periodo inmediatamente anterior, de la misma duración (para comparar)
+function rangoPrevio([a, b]) { const dias = Math.round((parseF(b) - parseF(a)) / 864e5) + 1; return [sumaDias(a, -dias), sumaDias(a, -1)]; }
+const rq = (fn, args) => q(sb.rpc(fn, args || {}));
+const porClave = rows => Object.fromEntries(rows.map(r => [r.clave, Number(r.importe)]));
+const delta = (a, b) => b ? Math.round((a - b) / Math.abs(b) * 100) : null;
+const tagEstado = e => `<span class="tag ${{pagado:'ok', parcial:'warn', pendiente:'warn', cancelado:'bad'}[e] || ''}">${e}</span>`;
+
+async function finBase() {
+  const [cuentas, cats, provs] = await Promise.all([
+    q(sb.from('fin_cuentas').select('*').order('id')), q(sb.from('fin_categorias').select('*').order('orden').order('nombre')),
+    q(sb.from('fin_proveedores').select('*').order('nombre'))
+  ]);
+  Object.assign(st.fin, {cuentas, cats, provs});
+  try { st.fin.cfg = Object.fromEntries((await q(sb.from('fin_config').select('*'))).map(c => [c.clave, c.valor])); } catch (e) { st.fin.cfg = {}; }
+}
+const cuentaNombre = id => (st.fin.cuentas.find(c => c.id === id) || {}).nombre || '';
+const opcionesCuentas = (sel, soloActivas = true) => '<option value="">— Elige cuenta —</option>' + st.fin.cuentas.filter(c => !soloActivas || c.activa).map(c => `<option value="${c.id}" ${String(sel) === String(c.id) ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('');
+const opcionesCats = (nats, sel) => {
+  const grupos = {}; st.fin.cats.filter(c => c.activa && nats.includes(c.naturaleza)).forEach(c => (grupos[c.grupo] = grupos[c.grupo] || []).push(c));
+  return '<option value="">— Elige categoría —</option>' + Object.entries(grupos).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(c => `<option value="${c.id}" data-tipo="${c.tipo_default}" ${String(sel) === String(c.id) ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</optgroup>`).join('');
+};
+const opcionesProvs = sel => '<option value="">— Sin proveedor —</option>' + st.fin.provs.filter(p => p.activo).map(p => `<option value="${p.id}" ${String(sel) === String(p.id) ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('');
+
+// Excel: cada reporte lleva resumen (periodo, fecha de generación y usuario) y su detalle
+function finExcel(nombre, periodo, hojas) {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[nombre], ['Periodo', periodo], ['Generado', fmtFH(new Date())], ['Generado por', st.perfil.nombre], ['Entorno', ES_PRUEBAS ? 'pruebas' : 'producción'],
+    [], ['Informe de gestión interno: no es contabilidad fiscal ni sustituye a un contador.']]), 'Resumen');
+  for (const [n, filas] of hojas) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), n.slice(0, 31));
+  XLSX.writeFile(wb, `${nombre.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/ +/g, '_')}_${ES_PRUEBAS ? 'PRUEBAS_' : ''}${isoF(new Date())}.xlsx`);
+}
+
+async function viewFinanzas() {
+  if (!puedeFin()) throw new Error('Sin permiso');
+  const f = st.fin;
+  $('#main').innerHTML = `<div class="subnav">${FIN_SECS.map(([k, l]) => `<button class="chip sm ${k === f.sec ? 'on' : ''}" data-act="finSec" data-k="${k}">${l}</button>`).join('')}</div><div id="finBox"><p class="muted">Cargando…</p></div>`;
+  await finBase();
+  await finRender();
+}
+async function finRender() {
+  const f = st.fin, box = $('#finBox'); if (!box) return;
+  document.querySelectorAll('.subnav .chip').forEach(b => b.classList.toggle('on', b.dataset.k === f.sec));
+  const fn = {resumen:finResumen, ingresos:finIngresos, gastos:finGastos, caja:finCaja, proveedores:finProveedores, porpagar:finPorPagar, reportes:finReportes, config:finConfig}[f.sec];
+  try { await fn(box); } catch (e) { toast(e.message || String(e), true); box.innerHTML = `<p class="muted">No se pudo cargar: ${esc(e.message || e)}</p>`; }
+}
+const selectorPeriodo = () => `<div class="chips" style="margin-bottom:8px">${FIN_PERIODOS.map(([k, l]) => `<button class="chip sm ${k === st.fin.per ? 'on' : ''}" data-act="finPer" data-k="${k}">${l}</button>`).join('')}</div>
+  ${st.fin.per === 'custom' ? `<div class="row" style="margin-bottom:8px"><div><label>Desde</label><input id="fp_d" type="date" value="${rangoFin()[0]}"></div><div><label>Hasta</label><input id="fp_h" type="date" value="${rangoFin()[1]}"></div><div style="align-self:end"><button class="btn" data-act="finPerAplicar">Aplicar</button></div></div>` : ''}
+  <p class="muted" style="margin:0 0 8px">Periodo: <b>${fechaCorta(rangoFin()[0])}</b> a <b>${fechaCorta(rangoFin()[1])}</b></p>`;
+const avisoInicio = () => {
+  const ini = (st.fin.cfg || {}).fin_inicio;
+  if (!ini) return `<div class="card" style="border-color:#f5c27a;background:#fff8ec"><b>Las finanzas todavía no inician.</b> Mientras no definas la fecha de inicio y tus cuentas en <button class="btn sm" data-act="finSec" data-k="config">Configuración</button>, no se cuentan cobros ni saldos. No se inventan datos de periodos anteriores.</div>`;
+  return `<p class="muted" style="margin:0 0 8px">Los reportes son confiables desde el <b>${fechaCorta(ini)}</b>. Antes de esa fecha no hay registro financiero.</p>`;
+};
+
+// ----- Resumen -----
+async function finResumen(box) {
+  const [d1, d2] = rangoFin(), [p1, p2] = rangoPrevio([d1, d2]);
+  const [er, erPrev, saldos, porPagar, inv, alertas, ingresos, movs, gastos, reub] = await Promise.all([
+    rq('fin_estado_resultados', {p_desde:d1, p_hasta:d2}), rq('fin_estado_resultados', {p_desde:p1, p_hasta:p2}),
+    q(sb.from('v_fin_saldos').select('*')), q(sb.from('v_fin_gastos').select('id,saldo,importe,estado,vencido,fecha_vencimiento').neq('estado', 'cancelado').gt('saldo', 0)),
+    rq('fin_valor_inventario'), rq('fin_alertas'),
+    fetchAll(() => sb.from('v_fin_ingresos').select('fecha,importe,concepto,clase,origen').gte('fecha', d1).lte('fecha', d2).order('momento')),
+    fetchAll(() => sb.from('v_fin_movimientos').select('fecha,monto,origen').in('origen', ['pago', 'reverso_pago', 'comision']).gte('fecha', d1).lte('fecha', d2).order('momento')),
+    fetchAll(() => sb.from('v_fin_gastos').select('grupo,categoria,naturaleza,tipo,importe,proyecto,fecha_reconocimiento,estado,cancelado,saldo_inicial').gte('fecha_reconocimiento', d1).lte('fecha_reconocimiento', d2).eq('cancelado', false).eq('saldo_inicial', false)),
+    q(sb.from('v_fin_gastos').select('importe,pagado,saldo,estado,cancelado').eq('proyecto', 'reubicacion').eq('cancelado', false))
+  ]);
+  const E = porClave(er), P = porClave(erPrev);
+  const disponible = saldos.filter(s => s.activa).reduce((a, s) => a + Number(s.saldo_actual), 0);
+  const cxp = porPagar.reduce((a, g) => a + Number(g.saldo), 0), vencido = porPagar.filter(g => g.vencido).reduce((a, g) => a + Number(g.saldo), 0);
+  const egresos = -movs.reduce((a, m) => a + Number(m.monto), 0);
+  const iv = inv[0] || {valor:0, productos_sin_costo:0};
+  const tarjeta = (t, v, desc, prev, esMoney = true, malo = false) => {
+    const d = prev == null ? null : delta(v, prev);
+    return `<div class="kpi"><span>${t}</span><b ${v < 0 ? 'style="color:var(--bad)"' : ''}>${esMoney ? money(v) : v}</b>${d == null ? '' : `<small style="color:${(d >= 0) !== malo ? 'var(--ok)' : 'var(--bad)'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d)} % vs periodo anterior</small>`}<small>${desc}</small></div>`;
+  };
+  // gráficas: ingresos y egresos por día
+  const dias = {}; for (let d = d1; d <= d2 && Object.keys(dias).length < 400; d = sumaDias(d, 1)) dias[d] = {i:0, e:0};
+  ingresos.filter(r => r.clase === 'ordinario').forEach(r => { if (dias[r.fecha]) dias[r.fecha].i += Number(r.importe); });
+  movs.forEach(r => { if (dias[r.fecha]) dias[r.fecha].e += -Number(r.monto); });
+  const serie = Object.entries(dias);
+  const max = Math.max(1, ...serie.map(([, v]) => Math.max(v.i, v.e)));
+  const W = 600, H = 150, bw = Math.max(1, Math.floor(W / Math.max(serie.length, 1)) - 2);
+  const svg = `<svg viewBox="0 0 ${W} ${H + 18}" style="width:100%;height:auto" role="img" aria-label="Ingresos y egresos por día">${serie.map(([d, v], i) => {
+    const x = i * (W / serie.length), hi = v.i / max * H, he = v.e / max * H, w = Math.max(1, (W / serie.length - 2) / 2);
+    return `<rect x="${x}" y="${H - hi}" width="${w}" height="${hi}" fill="#15803d"><title>${d} ingresos ${money(v.i)}</title></rect><rect x="${x + w}" y="${H - he}" width="${w}" height="${he}" fill="#b91c1c"><title>${d} egresos ${money(v.e)}</title></rect>`;
+  }).join('')}<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#dbe2ea"/><text x="0" y="${H + 14}" font-size="11" fill="#64748b">${fechaCorta(d1)}</text><text x="${W}" y="${H + 14}" font-size="11" fill="#64748b" text-anchor="end">${fechaCorta(d2)}</text></svg>`;
+  const barras = (obj, color = 'var(--pri)') => { const ent = Object.entries(obj).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]); const m = Math.max(1, ...ent.map(e => e[1]));
+    return ent.length ? `<div class="bars">${ent.map(([k, v]) => `<div class="b"><span title="${esc(k)}">${esc(k)}</span><i style="width:${Math.max(2, v / m * 55)}%;background:${color}"></i><b>${money(v)}</b></div>`).join('')}</div>` : '<p class="muted">Sin datos en el periodo.</p>'; };
+  const porGrupo = {}, fijoVar = {Fijos:0, Variables:0}, porCanal = {};
+  gastos.filter(g => ['gasto', 'costo_directo', 'financiero', 'extraordinario'].includes(g.naturaleza)).forEach(g => { porGrupo[g.grupo] = (porGrupo[g.grupo] || 0) + Number(g.importe); });
+  gastos.filter(g => g.naturaleza === 'gasto' && g.proyecto !== 'reubicacion').forEach(g => { fijoVar[g.tipo === 'fijo' ? 'Fijos' : 'Variables'] += Number(g.importe); });
+  ingresos.filter(r => r.clase === 'ordinario').forEach(r => { r.concepto.split(', ').forEach(c => porCanal[cap(c)] = (porCanal[cap(c)] || 0) + Number(r.importe) / r.concepto.split(', ').length); });
+  // evolución de la utilidad: últimos 6 meses
+  const hoy = new Date(), meses = [];
+  for (let k = 5; k >= 0; k--) { const a = new Date(hoy.getFullYear(), hoy.getMonth() - k, 1), b = new Date(hoy.getFullYear(), hoy.getMonth() - k + 1, 0); meses.push([a.toLocaleDateString('es-MX', {month:'short', year:'2-digit'}), isoF(a), isoF(b)]); }
+  const evol = await Promise.all(meses.map(([, a, b]) => rq('fin_estado_resultados', {p_desde:a, p_hasta:b})));
+  const evolV = evol.map(r => { const o = porClave(r); return {ing:o.ingresos || 0, neto:o.neto || 0}; });
+  const mx = Math.max(1, ...evolV.map(v => Math.max(Math.abs(v.neto), v.ing)));
+  const reubTot = reub.reduce((a, g) => a + Number(g.importe), 0), reubPag = reub.reduce((a, g) => a + Number(g.pagado), 0);
+  box.innerHTML = `${avisoInicio()}${selectorPeriodo()}
+  <div class="kpis">
+    ${tarjeta('Ingresos', E.ingresos || 0, 'Cobros de visitas cobradas. No es dinero disponible.', P.ingresos)}
+    ${tarjeta('Egresos pagados', egresos, 'Dinero que salió por pagos de gastos y compras (incluye compras de inventario).', null)}
+    ${tarjeta('Costos directos', E.costos || 0, 'Costo de lo vendido y de los insumos usados en servicios. Las compras de inventario no son costo hasta que se venden.', P.costos, true, true)}
+    ${tarjeta('Utilidad bruta', E.utilidad_bruta || 0, 'Ingresos − costos directos.', P.utilidad_bruta)}
+    ${tarjeta('Gastos operativos', E.gastos_operativos || 0, 'Nómina, renta, servicios, administración… reconocidos en el periodo, estén pagados o no.', P.gastos_operativos, true, true)}
+    ${tarjeta('Utilidad operativa', E.utilidad_operativa || 0, 'Utilidad bruta − gastos operativos − mermas y diferencias de inventario.', P.utilidad_operativa)}
+    ${tarjeta('Resultado neto estimado', E.neto || 0, 'Antes de impuestos y depreciaciones; incluye extraordinarios y reubicación. Estimado, no definitivo.', P.neto)}
+    ${tarjeta('Disponible en caja y bancos', disponible, 'Saldo calculado de tus cuentas hoy (no depende del periodo).', null)}
+    ${tarjeta('Cuentas por pagar', cxp, vencido > 0 ? `Vencido: ${money(vencido)}` : 'Saldo pendiente con proveedores y otros acreedores.', null, true, true)}
+    ${tarjeta('Valor del inventario', Number(iv.valor), `A costo promedio.${Number(iv.productos_sin_costo) ? ' ' + iv.productos_sin_costo + ' productos con stock no tienen costo capturado.' : ''}`, null)}
+  </div>
+  <div class="card"><h3>Alertas administrativas</h3>${alertas.length ? alertas.map(a => `<div class="line"><div class="t"><span class="tag ${a.severidad === 'alta' ? 'bad' : 'warn'}">${a.severidad}</span> ${esc(a.detalle)}</div></div>`).join('') : '<p class="muted">Sin alertas.</p>'}</div>
+  <div class="card"><h3>Ingresos y egresos por día</h3>${svg}<p class="muted" style="margin:4px 0 0"><span style="color:#15803d">■</span> Ingresos (cobros) · <span style="color:#b91c1c">■</span> Egresos pagados</p></div>
+  <div class="card"><h3>Evolución mensual (últimos 6 meses)</h3><div class="bars">${evolV.map((v, i) => `<div class="b"><span>${meses[i][0]}</span><i style="width:${Math.max(2, Math.abs(v.neto) / mx * 55)}%;background:${v.neto >= 0 ? '#15803d' : '#b91c1c'}"></i><b>${money(v.neto)}</b><small class="muted">&nbsp;ing. ${money(v.ing)}</small></div>`).join('')}</div><p class="muted" style="margin:4px 0 0">Resultado neto estimado de cada mes.</p></div>
+  <div class="card"><h3>Gastos por categoría</h3>${barras(porGrupo, '#b45309')}</div>
+  <div class="card"><h3>Ingresos por canal</h3>${barras(porCanal)}<p class="muted" style="margin:4px 0 0">Las visitas con varios canales se reparten en partes iguales.</p></div>
+  <div class="card"><h3>Gastos fijos y variables</h3>${barras(fijoVar, '#64748b')}</div>
+  ${reub.length ? `<div class="card"><h3>Proyecto: reubicación</h3><div class="line"><div class="t">Comprometido<small>Gastos registrados</small></div><b>${money(reubTot)}</b></div><div class="line"><div class="t">Pagado</div><b>${money(reubPag)}</b></div><div class="line"><div class="t">Pendiente</div><b>${money(reubTot - reubPag)}</b></div></div>` : ''}`;
+}
+
+// ----- Ingresos -----
+async function finIngresos(box) {
+  const [d1, d2] = rangoFin();
+  const rows = await fetchAll(() => sb.from('v_fin_ingresos').select('*').gte('fecha', d1).lte('fecha', d2).order('momento', {ascending:false}));
+  const tot = c => rows.filter(r => !c || r.clase === c).reduce((a, r) => a + Number(r.importe), 0);
+  const porMet = {}; rows.filter(r => r.clase === 'ordinario').forEach(r => porMet[metLabel(r.metodo_pago)] = (porMet[metLabel(r.metodo_pago)] || 0) + Number(r.importe));
+  box.innerHTML = `${avisoInicio()}${selectorPeriodo()}
+  <div class="kpis"><div class="kpi"><span>Ingresos ordinarios</span><b>${money(tot('ordinario'))}</b><small>Visitas cobradas; se leen de Recepción, no se capturan dos veces.</small></div>
+    <div class="kpi"><span>Extraordinarios</span><b>${money(tot('extraordinario'))}</b><small>Ingresos adicionales registrados.</small></div>
+    <div class="kpi"><span>Aportaciones y préstamos</span><b>${money(tot('capital'))}</b><small>Entran a caja pero no son ingresos del negocio.</small></div>
+    ${Object.entries(porMet).map(([k, v]) => `<div class="kpi"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join('')}</div>
+  <div class="row" style="margin-bottom:8px">${finEscribe() ? '<button class="btn primary" data-act="finIngresoNuevo">Registrar ingreso adicional</button>' : ''}<button class="btn" data-act="finIngresosExcel">Descargar Excel</button></div>
+  <div class="card scroll"><table class="tbl"><thead><tr><th>Fecha</th><th>Origen</th><th>Concepto</th><th>Método</th><th>Corte</th><th>Registró</th><th class="n">Importe</th></tr></thead><tbody>
+  ${rows.length ? rows.map(r => `<tr><td>${fechaCorta(r.fecha)}</td><td>${r.origen === 'visita' ? 'Visita #' + r.ref_id : r.clase === 'capital' ? 'Capital' : 'Extra'}</td><td>${esc(r.concepto)}</td><td>${esc(r.metodo_pago ? metLabel(r.metodo_pago) : '')}</td><td>${r.corte_id ? '#' + r.corte_id : (r.origen === 'visita' ? '<span class="tag warn">sin corte</span>' : '')}</td><td>${esc(r.responsable || '')}</td><td class="n">${money(r.importe)}</td></tr>`).join('') : '<tr><td colspan="7" class="muted">Sin ingresos en el periodo.</td></tr>'}</tbody></table></div>`;
+  st.fin.ingresosRows = rows;
+}
+
+// ----- Gastos -----
+async function finGastos(box) {
+  const [d1, d2] = rangoFin(), f = st.fin;
+  let rows = await fetchAll(() => sb.from('v_fin_gastos').select('*').gte('fecha_reconocimiento', d1).lte('fecha_reconocimiento', d2).order('fecha_reconocimiento', {ascending:false}).order('id', {ascending:false}));
+  const ver = rows.filter(g => f.gFiltro === 'todos' ? true : f.gFiltro === 'vencido' ? g.vencido : g.estado === f.gFiltro).filter(g => !f.gBusca || norm([g.concepto, g.categoria, g.grupo, g.proveedor, g.documento].join(' ')).includes(norm(f.gBusca)));
+  const sum = l => l.filter(g => g.estado !== 'cancelado').reduce((a, g) => a + Number(g.importe), 0);
+  box.innerHTML = `${avisoInicio()}${selectorPeriodo()}
+  <div class="kpis"><div class="kpi"><span>Gastos reconocidos</span><b>${money(sum(rows.filter(g => !['inventario', 'inversion'].includes(g.naturaleza))))}</b><small>Sin compras de inventario ni inversiones.</small></div>
+   <div class="kpi"><span>Compras de inventario</span><b>${money(sum(rows.filter(g => g.naturaleza === 'inventario')))}</b><small>Son inventario, no gasto.</small></div>
+   <div class="kpi"><span>Inversiones</span><b>${money(sum(rows.filter(g => g.naturaleza === 'inversion')))}</b><small>Equipo y mobiliario.</small></div>
+   <div class="kpi"><span>Pendiente de pago</span><b>${money(rows.filter(g => g.estado !== 'cancelado').reduce((a, g) => a + Number(g.saldo), 0))}</b></div></div>
+  <div class="row" style="margin-bottom:8px">${finEscribe() ? '<button class="btn primary" data-act="finGastoNuevo">Nuevo gasto</button><button class="btn" data-act="finCompraNueva">Compra de inventario</button>' : ''}<button class="btn" data-act="finGastosExcel">Descargar Excel</button></div>
+  <div class="chips" style="margin-bottom:8px">${[['todos', 'Todos'], ['pendiente', 'Pendientes'], ['parcial', 'Parciales'], ['pagado', 'Pagados'], ['vencido', 'Vencidos'], ['cancelado', 'Cancelados']].map(([k, l]) => `<button class="chip sm ${f.gFiltro === k ? 'on' : ''}" data-act="finGFiltro" data-k="${k}">${l}</button>`).join('')}</div>
+  <input id="gBusca" data-change="finBusca" placeholder="Buscar concepto, categoría, proveedor o documento (Enter)" value="${esc(f.gBusca)}" style="margin-bottom:8px">
+  <div class="card scroll"><table class="tbl"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Proveedor</th><th>Vence</th><th>Estado</th><th class="n">Importe</th><th class="n">Pendiente</th></tr></thead><tbody>
+  ${ver.length ? ver.map(g => `<tr data-act="finGastoVer" data-id="${g.id}" style="cursor:pointer"><td>${fechaCorta(g.fecha_reconocimiento)}</td><td>${esc(g.concepto)}${g.proyecto ? ` <span class="tag">${esc(g.proyecto)}</span>` : ''}${g.origen === 'compra_inventario' ? ' <span class="tag">inventario</span>' : ''}</td><td>${esc(g.categoria)}</td><td>${esc(g.proveedor || g.beneficiario || '')}</td><td>${g.fecha_vencimiento ? fechaCorta(g.fecha_vencimiento) : ''}${g.vencido ? ' <span class="tag bad">vencido</span>' : ''}</td><td>${tagEstado(g.estado)}</td><td class="n">${money(g.importe)}</td><td class="n">${g.estado === 'cancelado' ? '' : money(g.saldo)}</td></tr>`).join('') : '<tr><td colspan="8" class="muted">Sin gastos con ese filtro.</td></tr>'}</tbody></table></div>`;
+  f.gastosRows = ver;
+}
+
+// ----- Caja y bancos -----
+async function finCaja(box) {
+  const [saldos, cierres] = await Promise.all([q(sb.from('v_fin_saldos').select('*').order('id')), q(sb.from('v_fin_cierres').select('*').order('id', {ascending:false}).limit(15))]);
+  const total = saldos.filter(s => s.activa).reduce((a, s) => a + Number(s.saldo_actual), 0);
+  box.innerHTML = `${avisoInicio()}
+  <div class="kpis"><div class="kpi"><span>Disponible total</span><b>${money(total)}</b><small>Suma de cuentas activas, calculada con sus movimientos.</small></div></div>
+  ${finEscribe() ? '<div class="row" style="margin-bottom:8px"><button class="btn primary" data-act="finTransferir">Transferir entre cuentas</button><button class="btn" data-act="finAjuste">Ajuste justificado</button><button class="btn" data-act="finCuentaNueva">Nueva cuenta</button></div>' : ''}
+  ${saldos.length ? saldos.map(s => `<div class="card"><div class="row" style="align-items:center"><div style="flex:3"><h3 style="margin:0">${esc(s.nombre)} ${s.activa ? '' : '<span class="tag bad">inactiva</span>'}</h3><small class="muted">${cap(s.tipo)} · abierta ${fechaCorta(s.fecha_apertura)} · saldo inicial ${money(s.saldo_inicial)} · ${s.n_movimientos} movimientos</small></div>
+    <div style="flex:2;text-align:right"><b style="font-size:20px;${Number(s.saldo_actual) < 0 ? 'color:var(--bad)' : ''}">${money(s.saldo_actual)}</b></div></div>
+    <p></p><div class="row"><button class="btn sm" data-act="finMovsCuenta" data-id="${s.id}">Ver movimientos</button>${finEscribe() && s.activa ? `<button class="btn sm" data-act="finCierreCaja" data-id="${s.id}">Cierre de caja</button>` : ''}</div></div>`).join('') : '<div class="card"><p class="muted">Aún no hay cuentas. Crea tu caja general y tu cuenta bancaria con su saldo inicial real.</p></div>'}
+  <h2>Cierres de caja</h2><div class="card">${cierres.length ? cierres.map(c => `<div class="line"><div class="t">#${c.id} · ${esc(c.cuenta)} · ${fechaCorta(c.fecha)}<small>Esperado ${money(c.saldo_esperado)} · contado ${money(c.efectivo_contado)} · ${esc(c.responsable_nombre || '')}${c.observaciones ? ' · ' + esc(c.observaciones) : ''}</small></div><b style="color:${Number(c.diferencia) === 0 ? 'var(--ok)' : 'var(--bad)'}">${Number(c.diferencia) === 0 ? 'Cuadra' : money(c.diferencia)}</b></div>`).join('') : '<p class="muted">Aún no hay cierres.</p>'}</div>
+  <p class="muted">La conciliación contra estados de cuenta del banco llegará en la siguiente entrega; mientras tanto, compara el saldo calculado con tu estado de cuenta y registra las diferencias como ajuste justificado.</p>`;
+}
+
+// ----- Proveedores -----
+async function finProveedores(box) {
+  const gastos = await q(sb.from('v_fin_gastos').select('proveedor_id,saldo,estado').neq('estado', 'cancelado').gt('saldo', 0));
+  const deuda = id => gastos.filter(g => g.proveedor_id === id).reduce((a, g) => a + Number(g.saldo), 0);
+  box.innerHTML = `${finEscribe() ? '<div class="row" style="margin-bottom:8px"><button class="btn primary" data-act="finProvNuevo">Nuevo proveedor</button></div>' : ''}
+  <div class="card">${st.fin.provs.length ? st.fin.provs.map(p => `<div class="line"><div class="t">${esc(p.nombre)} ${p.activo ? '' : '<span class="tag bad">inactivo</span>'}<small>${esc([p.razon_social, p.rfc, p.contacto, p.telefono, p.correo].filter(Boolean).join(' · '))}</small></div><div><b>${deuda(p.id) ? money(deuda(p.id)) : ''}</b></div>${finEscribe() ? `<button class="btn sm" data-act="finProvEditar" data-id="${p.id}">Editar</button>` : ''}</div>`).join('') : '<p class="muted">Aún no hay proveedores.</p>'}</div>`;
+}
+
+// ----- Por pagar -----
+async function finPorPagar(box) {
+  const rows = await q(sb.from('v_fin_gastos').select('*').neq('estado', 'cancelado').gt('saldo', 0).order('fecha_vencimiento', {ascending:true, nullsFirst:false}));
+  const hoy = isoF(new Date()), dias = Number((st.fin.cfg || {}).dias_alerta_vencimiento || 7), lim = sumaDias(hoy, dias);
+  const vencido = rows.filter(g => g.vencido), prox = rows.filter(g => !g.vencido && g.fecha_vencimiento && g.fecha_vencimiento <= lim);
+  const t = l => l.reduce((a, g) => a + Number(g.saldo), 0);
+  box.innerHTML = `<div class="kpis"><div class="kpi"><span>Total por pagar</span><b>${money(t(rows))}</b></div><div class="kpi"><span>Vencido</span><b style="color:var(--bad)">${money(t(vencido))}</b></div><div class="kpi"><span>Vence en ${dias} días</span><b>${money(t(prox))}</b></div></div>
+  <div class="row" style="margin-bottom:8px"><button class="btn" data-act="finPorPagarExcel">Descargar Excel</button></div>
+  <div class="card scroll"><table class="tbl"><thead><tr><th>Proveedor</th><th>Concepto</th><th>Documento</th><th>Vence</th><th>Estado</th><th class="n">Importe</th><th class="n">Pendiente</th><th></th></tr></thead><tbody>
+  ${rows.length ? rows.map(g => `<tr><td>${esc(g.proveedor || g.beneficiario || '—')}</td><td>${esc(g.concepto)}</td><td>${esc(g.documento || '')}</td><td>${g.fecha_vencimiento ? fechaCorta(g.fecha_vencimiento) : ''}${g.vencido ? ' <span class="tag bad">vencido</span>' : ''}</td><td>${tagEstado(g.estado)}</td><td class="n">${money(g.importe)}</td><td class="n">${money(g.saldo)}</td><td><button class="btn sm" data-act="finGastoVer" data-id="${g.id}">${finEscribe() ? 'Pagar' : 'Ver'}</button></td></tr>`).join('') : '<tr><td colspan="8" class="muted">No hay cuentas por pagar.</td></tr>'}</tbody></table></div>`;
+  st.fin.pagarRows = rows;
+}
+
+// ----- Reportes -----
+const REPORTES = [['er', 'Estado de resultados'], ['flujo', 'Flujo de efectivo'], ['ingresos', 'Ingresos por periodo'], ['gastos', 'Gastos por categoría'], ['porpagar', 'Cuentas por pagar'], ['equilibrio', 'Punto de equilibrio'], ['comparativo', 'Comparativo entre periodos'], ['inventario', 'Inventario y costo de mercancía'], ['mensual', 'Resumen financiero mensual']];
+async function finReportes(box) {
+  const f = st.fin;
+  box.innerHTML = `${selectorPeriodo()}<div class="chips" style="margin-bottom:8px">${REPORTES.map(([k, l]) => `<button class="chip sm ${f.reporte === k ? 'on' : ''}" data-act="finRep" data-k="${k}">${l}</button>`).join('')}</div>
+  ${f.reporte === 'flujo' ? `<div style="margin-bottom:8px"><label>Cuenta</label><select id="rep_cuenta" data-change="finRepCuenta"><option value="">Todas (consolidado)</option>${f.cuentas.map(c => `<option value="${c.id}" ${String(f.repCuenta) === String(c.id) ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></div>` : ''}
+  <div id="repBox"><p class="muted">Cargando…</p></div>`;
+  await finRepRender();
+}
+const filasTabla = (cols, rows, opciones = {}) => `<div class="card scroll"><table class="tbl"><thead><tr>${cols.map(c => `<th class="${c.n ? 'n' : ''}">${c.t}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr class="${r._cls || ''}">${cols.map(c => `<td class="${c.n ? 'n' : ''}">${c.f ? c.f(r) : esc(r[c.k] ?? '')}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="muted">Sin datos.</td></tr>`}</tbody></table></div>`;
+async function finRepRender() {
+  const f = st.fin, [d1, d2] = rangoFin(), box = $('#repBox'); if (!box) return;
+  const periodo = fechaCorta(d1) + ' a ' + fechaCorta(d2), btn = '<div class="row" style="margin-bottom:8px"><button class="btn primary" data-act="finRepExcel">Descargar Excel</button></div>';
+  const pct = r => /\(%\)/.test(r.rubro);
+  const fmtI = r => r.importe == null ? '' : pct(r) ? r.importe + ' %' : money(r.importe);
+  if (f.reporte === 'er') {
+    const er = await rq('fin_estado_resultados', {p_desde:d1, p_hasta:d2}); let sec = '';
+    const filas = []; er.forEach(r => { if (r.seccion !== sec) { sec = r.seccion; filas.push({_cls:'sec', rubro:sec, importe:null}); } filas.push({...r, _cls:/^(Total|Utilidad|RESULTADO|Resultado)/.test(r.rubro) ? 'tot' : ''}); });
+    f.repData = {nombre:'Estado de resultados', periodo, hojas:[['Estado de resultados', er.map(r => ({Seccion:r.seccion, Concepto:r.rubro, Importe:r.importe == null ? '' : Number(r.importe), Nota:r.nota || ''}))]]};
+    box.innerHTML = `${avisoInicio()}${btn}${filasTabla([{t:'Concepto', f:r => esc(r.rubro)}, {t:'Importe', n:1, f:fmtI}, {t:'Nota', f:r => `<small class="muted">${esc(r.nota || '')}</small>`}], filas)}<p class="muted">Informe de gestión. Los ingresos se reconocen al cobrar la visita; los gastos en su fecha de reconocimiento (aunque sigan pendientes de pago); el costo de lo vendido usa el costo histórico del momento de la venta. No incluye impuestos ni depreciaciones.</p>`;
+  } else if (f.reporte === 'flujo') {
+    const fl = await rq('fin_flujo_efectivo', {p_desde:d1, p_hasta:d2, p_cuenta:f.repCuenta ? +f.repCuenta : null}); let sec = '';
+    const filas = []; fl.forEach(r => { if (r.seccion !== sec) { sec = r.seccion; filas.push({_cls:'sec', rubro:sec, importe:null}); } filas.push({...r, _cls:/^Saldo/.test(r.rubro) ? 'tot' : ''}); });
+    f.repData = {nombre:'Flujo de efectivo', periodo, hojas:[['Flujo de efectivo', fl.map(r => ({Seccion:r.seccion, Concepto:r.rubro, Importe:Number(r.importe)}))]]};
+    box.innerHTML = `${btn}${filasTabla([{t:'Concepto', f:r => esc(r.rubro)}, {t:'Importe', n:1, f:fmtI}], filas)}<p class="muted">Muestra el dinero que realmente entró y salió. Una compra pagada reduce el efectivo aunque no sea gasto; un gasto pendiente no lo reduce. Las transferencias entre cuentas propias no suman ni restan en el consolidado.</p>`;
+  } else if (f.reporte === 'ingresos') {
+    const rows = await fetchAll(() => sb.from('v_fin_ingresos').select('*').gte('fecha', d1).lte('fecha', d2).order('momento'));
+    f.repData = {nombre:'Ingresos por periodo', periodo, hojas:[['Ingresos', rows.map(r => ({Fecha:r.fecha, Origen:r.origen === 'visita' ? 'Visita #' + r.ref_id : 'Adicional', Clase:r.clase, Concepto:r.concepto, Metodo:r.metodo_pago ? metLabel(r.metodo_pago) : '', Corte:r.corte_id || '', Responsable:r.responsable || '', Importe:Number(r.importe)}))]]};
+    const tot = rows.reduce((a, r) => a + (r.clase === 'capital' ? 0 : Number(r.importe)), 0);
+    box.innerHTML = `${btn}<div class="kpis"><div class="kpi"><span>Total de ingresos</span><b>${money(tot)}</b><small>Sin aportaciones ni préstamos.</small></div><div class="kpi"><span>Registros</span><b>${rows.length}</b></div></div>${filasTabla([{t:'Fecha', f:r => fechaCorta(r.fecha)}, {t:'Concepto', f:r => esc((r.origen === 'visita' ? 'Visita #' + r.ref_id + ' · ' : '') + r.concepto)}, {t:'Método', f:r => esc(r.metodo_pago ? metLabel(r.metodo_pago) : '')}, {t:'Importe', n:1, f:r => money(r.importe)}], rows.slice(-300).reverse())}${rows.length > 300 ? '<p class="muted">Se muestran los 300 más recientes; el Excel trae todos.</p>' : ''}`;
+  } else if (f.reporte === 'gastos') {
+    const rows = await fetchAll(() => sb.from('v_fin_gastos').select('*').gte('fecha_reconocimiento', d1).lte('fecha_reconocimiento', d2).order('fecha_reconocimiento'));
+    const act = rows.filter(g => !g.cancelado), por = {}; act.forEach(g => { const k = g.grupo + ' · ' + g.categoria; por[k] = por[k] || {k, grupo:g.grupo, naturaleza:g.naturaleza, importe:0, pagado:0, saldo:0}; por[k].importe += Number(g.importe); por[k].pagado += Number(g.pagado); por[k].saldo += Number(g.saldo); });
+    const filas = Object.values(por).sort((a, b) => b.importe - a.importe);
+    f.repData = {nombre:'Gastos por categoría', periodo, hojas:[['Por categoría', filas.map(r => ({Categoria:r.k, Naturaleza:r.naturaleza, Reconocido:r.importe, Pagado:r.pagado, Pendiente:r.saldo}))], ['Detalle', rows.map(g => ({Fecha:g.fecha_reconocimiento, Concepto:g.concepto, Categoria:g.categoria, Grupo:g.grupo, Tipo:g.tipo, Proveedor:g.proveedor || g.beneficiario || '', Proyecto:g.proyecto || '', Documento:g.documento || '', Estado:g.estado, Importe:Number(g.importe), Pagado:Number(g.pagado), Pendiente:Number(g.saldo)}))]]};
+    box.innerHTML = `${btn}${filasTabla([{t:'Categoría', f:r => esc(r.k)}, {t:'Tipo', f:r => esc(r.naturaleza)}, {t:'Reconocido', n:1, f:r => money(r.importe)}, {t:'Pagado', n:1, f:r => money(r.pagado)}, {t:'Pendiente', n:1, f:r => money(r.saldo)}], filas)}<p class="muted">Incluye compras de inventario e inversiones, marcadas por tipo; no todas son gasto del periodo.</p>`;
+  } else if (f.reporte === 'porpagar') {
+    const rows = await q(sb.from('v_fin_gastos').select('*').neq('estado', 'cancelado').gt('saldo', 0).order('fecha_vencimiento', {ascending:true, nullsFirst:false}));
+    f.repData = {nombre:'Cuentas por pagar', periodo:'Al ' + fechaCorta(isoF(new Date())), hojas:[['Por pagar', rows.map(g => ({Proveedor:g.proveedor || g.beneficiario || '', Concepto:g.concepto, Documento:g.documento || '', Emision:g.fecha_operacion, Vence:g.fecha_vencimiento || '', Estado:g.vencido ? 'vencido' : g.estado, Importe:Number(g.importe), Pagado:Number(g.pagado), Pendiente:Number(g.saldo)}))]]};
+    box.innerHTML = `${btn}${filasTabla([{t:'Proveedor', f:r => esc(r.proveedor || r.beneficiario || '—')}, {t:'Concepto', f:r => esc(r.concepto)}, {t:'Vence', f:r => r.fecha_vencimiento ? fechaCorta(r.fecha_vencimiento) : ''}, {t:'Estado', f:r => r.vencido ? tagEstado('pendiente').replace('pendiente', 'vencido') : tagEstado(r.estado)}, {t:'Pendiente', n:1, f:r => money(r.saldo)}], rows)}<p class="muted">Corte a hoy, sin importar el periodo elegido.</p>`;
+  } else if (f.reporte === 'equilibrio') {
+    const [er, gs] = await Promise.all([rq('fin_estado_resultados', {p_desde:d1, p_hasta:d2}), fetchAll(() => sb.from('v_fin_gastos').select('tipo,importe,naturaleza,proyecto').gte('fecha_reconocimiento', d1).lte('fecha_reconocimiento', d2).eq('cancelado', false).eq('saldo_inicial', false).eq('naturaleza', 'gasto'))]);
+    const E = porClave(er), oper = gs.filter(g => g.proyecto !== 'reubicacion'), fijos = oper.filter(g => g.tipo === 'fijo').reduce((a, g) => a + Number(g.importe), 0), vars_ = oper.filter(g => g.tipo !== 'fijo').reduce((a, g) => a + Number(g.importe), 0) + (E.comision || 0);
+    const ing = E.ingresos || 0, cv = (E.costos || 0) + vars_, mc = ing > 0 ? (ing - cv) / ing : null, be = mc && mc > 0 ? fijos / mc : null, faltan = ing <= 0 || fijos <= 0 || mc == null || mc <= 0;
+    f.repData = {nombre:'Punto de equilibrio', periodo, hojas:[['Punto de equilibrio', [{Concepto:'Gastos fijos del periodo', Valor:fijos}, {Concepto:'Costos directos', Valor:E.costos || 0}, {Concepto:'Gastos variables', Valor:vars_}, {Concepto:'Margen de contribución (%)', Valor:mc == null ? '' : Math.round(mc * 1000) / 10}, {Concepto:'Facturación necesaria', Valor:be == null ? '' : Math.round(be)}, {Concepto:'Facturación real', Valor:ing}, {Concepto:'Diferencia', Valor:be == null ? '' : Math.round(ing - be)}]]]};
+    box.innerHTML = `${btn}<div class="kpis"><div class="kpi"><span>Gastos fijos del periodo</span><b>${money(fijos)}</b></div><div class="kpi"><span>Margen de contribución</span><b>${mc == null ? '—' : (mc * 100).toFixed(1) + ' %'}</b><small>(Ingresos − costos directos − gastos variables) ÷ ingresos</small></div>
+      <div class="kpi"><span>Facturación necesaria</span><b>${be == null ? '—' : money(be)}</b><small>Gastos fijos ÷ margen de contribución</small></div><div class="kpi"><span>Facturación real</span><b>${money(ing)}</b></div>
+      <div class="kpi"><span>Diferencia</span><b style="color:${be != null && ing - be < 0 ? 'var(--bad)' : 'var(--ok)'}">${be == null ? '—' : money(ing - be)}</b></div></div>
+    ${faltan ? '<div class="card" style="border-color:#f5c27a;background:#fff8ec">No hay datos suficientes para un resultado confiable: se necesitan ingresos del periodo, gastos marcados como <b>fijos</b> y un margen de contribución positivo. Usa un mes completo y clasifica bien tus gastos como fijos o variables.</div>' : ''}
+    <p class="muted">Se calcula con el periodo elegido (lo ideal es un mes completo). Los gastos de reubicación y extraordinarios no se incluyen.</p>`;
+  } else if (f.reporte === 'comparativo') {
+    const [p1, p2] = rangoPrevio([d1, d2]), [a, b] = await Promise.all([rq('fin_estado_resultados', {p_desde:d1, p_hasta:d2}), rq('fin_estado_resultados', {p_desde:p1, p_hasta:p2})]);
+    const A = porClave(a), B = porClave(b), claves = a.filter(r => r.importe != null && !/margen/.test(r.clave) && !/^info/.test(r.clave));
+    const filas = claves.map(r => ({rubro:r.rubro, act:A[r.clave] || 0, prev:B[r.clave] || 0, d:(A[r.clave] || 0) - (B[r.clave] || 0), p:delta(A[r.clave] || 0, B[r.clave] || 0)}));
+    f.repData = {nombre:'Comparativo entre periodos', periodo:periodo + ' vs ' + fechaCorta(p1) + ' a ' + fechaCorta(p2), hojas:[['Comparativo', filas.map(r => ({Concepto:r.rubro, Actual:r.act, Anterior:r.prev, Diferencia:r.d, 'Variacion %':r.p == null ? '' : r.p}))]]};
+    box.innerHTML = `${btn}<p class="muted">Contra ${fechaCorta(p1)} a ${fechaCorta(p2)}</p>${filasTabla([{t:'Concepto', f:r => esc(r.rubro)}, {t:'Actual', n:1, f:r => money(r.act)}, {t:'Anterior', n:1, f:r => money(r.prev)}, {t:'Diferencia', n:1, f:r => money(r.d)}, {t:'%', n:1, f:r => r.p == null ? '' : r.p + ' %'}], filas)}`;
+  } else if (f.reporte === 'inventario') {
+    const [prods, vi] = await Promise.all([fetchAll(() => sb.from('v_productos_admin').select('id,nombre,categoria,unidad_base,stock,costo,precio_publico,estado').order('nombre')), rq('fin_valor_inventario')]);
+    const filas = prods.filter(p => Number(p.stock) > 0).map(p => ({...p, val:Number(p.stock) * Number(p.costo || 0)})).sort((a, b) => b.val - a.val);
+    const er = await rq('fin_estado_resultados', {p_desde:d1, p_hasta:d2}), E = porClave(er);
+    f.repData = {nombre:'Inventario y costo de mercancía', periodo, hojas:[['Inventario', filas.map(p => ({Producto:p.nombre, Categoria:CATS[p.categoria] || p.categoria, Stock:Number(p.stock), Unidad:p.unidad_base, 'Costo actual':p.costo == null ? '' : Number(p.costo), Valor:p.val}))], ['Costo del periodo', [{Concepto:'Costo de productos vendidos', Importe:E.cpv || 0}, {Concepto:'Insumos en servicios', Importe:E.cins || 0}, {Concepto:'Consumo sin cobro', Importe:E.ccons || 0}, {Concepto:'Mermas y consumo interno', Importe:E.merma || 0}, {Concepto:'Diferencias de inventario', Importe:E.ajustes || 0}, {Concepto:'Compras de inventario del periodo', Importe:E.info_compras || 0}]]]};
+    box.innerHTML = `${btn}<div class="kpis"><div class="kpi"><span>Valor del inventario</span><b>${money(vi[0].valor)}</b><small>A costo promedio ponderado. La tabla de abajo valora a costo de última compra, por eso puede diferir.</small></div><div class="kpi"><span>Costo de lo vendido</span><b>${money(E.cpv || 0)}</b></div><div class="kpi"><span>Compras del periodo</span><b>${money(E.info_compras || 0)}</b><small>Aumentan inventario; no son costo.</small></div><div class="kpi"><span>Mermas</span><b>${money(E.merma || 0)}</b></div></div>
+    ${Number(vi[0].productos_sin_costo) ? `<div class="card" style="border-color:#f5c27a;background:#fff8ec">${vi[0].productos_sin_costo} productos con stock no tienen costo capturado: su valor y su costo de venta están subestimados.</div>` : ''}
+    ${filasTabla([{t:'Producto', f:r => esc(r.nombre)}, {t:'Stock', n:1, f:r => r.stock + ' ' + esc(r.unidad_base)}, {t:'Costo última compra', n:1, f:r => r.costo == null ? '<span class="tag warn">falta</span>' : money(r.costo)}, {t:'Valor a ese costo', n:1, f:r => money(r.val)}], filas.slice(0, 200))}${filas.length > 200 ? '<p class="muted">Se muestran los 200 de mayor valor; el Excel trae todos.</p>' : ''}`;
+  } else {
+    const hoy = new Date(), a = new Date(hoy.getFullYear(), hoy.getMonth(), 1), b = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
+    const [m1, m2] = st.fin.per === 'custom' || st.fin.per === 'mesant' || st.fin.per === 'mes' ? [d1, d2] : [isoF(a), isoF(b)];
+    const [er, fl, saldos, cxp, vi] = await Promise.all([rq('fin_estado_resultados', {p_desde:m1, p_hasta:m2}), rq('fin_flujo_efectivo', {p_desde:m1, p_hasta:m2}), q(sb.from('v_fin_saldos').select('nombre,saldo_actual,activa')), q(sb.from('v_fin_gastos').select('saldo,vencido').neq('estado', 'cancelado').gt('saldo', 0)), rq('fin_valor_inventario')]);
+    const E = porClave(er), cx = cxp.reduce((x, g) => x + Number(g.saldo), 0);
+    f.repData = {nombre:'Resumen financiero mensual', periodo:fechaCorta(m1) + ' a ' + fechaCorta(m2), hojas:[['Estado de resultados', er.map(r => ({Seccion:r.seccion, Concepto:r.rubro, Importe:r.importe == null ? '' : Number(r.importe), Nota:r.nota || ''}))], ['Flujo de efectivo', fl.map(r => ({Seccion:r.seccion, Concepto:r.rubro, Importe:Number(r.importe)}))], ['Saldos', saldos.map(s => ({Cuenta:s.nombre, Saldo:Number(s.saldo_actual)}))], ['Posicion', [{Concepto:'Cuentas por pagar', Importe:cx}, {Concepto:'Valor del inventario', Importe:Number(vi[0].valor)}]]]};
+    box.innerHTML = `${btn}<div class="kpis"><div class="kpi"><span>Ingresos</span><b>${money(E.ingresos || 0)}</b></div><div class="kpi"><span>Utilidad bruta</span><b>${money(E.utilidad_bruta || 0)}</b></div><div class="kpi"><span>Utilidad operativa</span><b>${money(E.utilidad_operativa || 0)}</b></div><div class="kpi"><span>Resultado neto estimado</span><b>${money(E.neto || 0)}</b></div><div class="kpi"><span>Disponible</span><b>${money(saldos.filter(s => s.activa).reduce((x, s) => x + Number(s.saldo_actual), 0))}</b></div><div class="kpi"><span>Por pagar</span><b>${money(cx)}</b></div><div class="kpi"><span>Inventario</span><b>${money(vi[0].valor)}</b></div></div><p class="muted">Presentable al propietario: el Excel trae estado de resultados, flujo de efectivo, saldos y posición.</p>`;
+  }
+}
+
+// ----- Configuración -----
+async function finConfig(box) {
+  const f = st.fin, cfg = f.cfg || {}, escribe = finEscribe();
+  const sel = (id, v) => `<select id="${id}" ${escribe ? '' : 'disabled'}>${opcionesCuentas(v)}</select>`;
+  box.innerHTML = `<div class="card"><h3>Inicio de las finanzas</h3><p class="muted">Fecha desde la que se cuentan cobros, saldos y reportes. No se inventan ventas anteriores. Acuérdala con el propietario y no la cambies después de capturar movimientos.</p>
+    <div class="row"><input id="cf_inicio" type="date" value="${esc(cfg.fin_inicio || '')}" ${escribe ? '' : 'disabled'}>${escribe ? '<button class="btn primary" data-act="finGuardarInicio">Guardar fecha</button>' : ''}</div></div>
+  <div class="card"><h3>Cuentas</h3>${f.cuentas.length ? f.cuentas.map(c => `<div class="line"><div class="t">${esc(c.nombre)} ${c.activa ? '' : '<span class="tag bad">inactiva</span>'}<small>${cap(c.tipo)} · saldo inicial ${money(c.saldo_inicial)} al ${fechaCorta(c.fecha_apertura)}</small></div>${escribe ? `<button class="btn sm" data-act="finCuentaEditar" data-id="${c.id}">Editar</button>` : ''}</div>`).join('') : '<p class="muted">Crea al menos una cuenta con su saldo inicial real (por ejemplo «Caja general» y «Banco»).</p>'}
+    ${escribe ? '<p></p><button class="btn" data-act="finCuentaNueva">Nueva cuenta</button>' : ''}</div>
+  <div class="card"><h3>¿A qué cuenta entran los cobros?</h3><p class="muted">Cada cobro de visita se acredita a la cuenta de su método de pago. Los cobros «Ambas» no tienen desglose, por eso no se asignan a ninguna cuenta y aparecen como alerta para que decidas cómo conciliarlos.</p>
+    <label>Efectivo</label>${sel('cf_ef', cfg.cuenta_efectivo)}<label>Tarjeta</label>${sel('cf_ta', cfg.cuenta_tarjeta)}<label>Transferencia</label>${sel('cf_tr', cfg.cuenta_transferencia)}
+    <label>Comisión de terminal (%) <span class="muted">0 = no estimar. Si la usas, no captures esa comisión como gasto.</span></label><input id="cf_com" type="number" step="0.01" min="0" max="20" value="${esc(cfg.comision_tarjeta_pct || '0')}" ${escribe ? '' : 'disabled'}>
+    <label>Avisar vencimientos con (días)</label><input id="cf_dias" type="number" min="1" max="60" value="${esc(cfg.dias_alerta_vencimiento || '7')}" ${escribe ? '' : 'disabled'}>
+    ${escribe ? '<p></p><button class="btn primary" data-act="finGuardarMapeo">Guardar</button>' : ''}</div>
+  <div class="card"><h3>Categorías</h3>${Object.entries(f.cats.reduce((g, c) => ((g[c.grupo] = g[c.grupo] || []).push(c), g), {})).map(([g, l]) => `<details><summary><b>${esc(g)}</b> <span class="muted">(${l.length})</span></summary>${l.map(c => `<div class="line"><div class="t">${esc(c.nombre)} ${c.activa ? '' : '<span class="tag bad">inactiva</span>'}<small>${esc(c.naturaleza)} · ${c.tipo_default}</small></div>${escribe ? `<button class="btn sm" data-act="finCatToggle" data-id="${c.id}">${c.activa ? 'Desactivar' : 'Activar'}</button>` : ''}</div>`).join('')}</details>`).join('')}
+    ${escribe ? '<p></p><button class="btn" data-act="finCatNueva">Nueva categoría</button>' : ''}</div>
+  <div class="card"><h3>Auditoría</h3><p class="muted">Quién creó o cambió cada registro financiero. Los movimientos no se borran: se revierten.</p><button class="btn" data-act="finAuditoria">Ver últimos movimientos</button></div>`;
+}
+
+// ----- Formularios y acciones -----
+const hoyF = () => isoF(new Date());
+Object.assign(H, {
+  async finSec(d) { st.fin.sec = d.k; $('#main').querySelectorAll('.subnav .chip').forEach(b => b.classList.toggle('on', b.dataset.k === d.k)); if (!$('#finBox')) return vista(); await finRender(); },
+  async finPer(d) { st.fin.per = d.k; await finRender(); },
+  async finPerAplicar() { const a = $('#fp_d').value, b = $('#fp_h').value; if (!a || !b || a > b) throw new Error('Revisa las fechas del periodo'); st.fin.desde = a; st.fin.hasta = b; await finRender(); },
+  async finGFiltro(d) { st.fin.gFiltro = d.k; await finRender(); },
+  async finRep(d) { st.fin.reporte = d.k; await finReportes($('#finBox')); },
+  async finRepCuenta() { st.fin.repCuenta = $('#rep_cuenta').value; await finRepRender(); },
+  finRepExcel() { const r = st.fin.repData; if (!r) return; finExcel(r.nombre, r.periodo, r.hojas); toast('Excel generado'); },
+  finIngresosExcel() { const [d1, d2] = rangoFin(); finExcel('Ingresos', fechaCorta(d1) + ' a ' + fechaCorta(d2), [['Ingresos', (st.fin.ingresosRows || []).map(r => ({Fecha:r.fecha, Origen:r.origen === 'visita' ? 'Visita #' + r.ref_id : 'Adicional', Clase:r.clase, Concepto:r.concepto, Metodo:r.metodo_pago ? metLabel(r.metodo_pago) : '', Corte:r.corte_id || '', Responsable:r.responsable || '', Importe:Number(r.importe)}))]]); },
+  finGastosExcel() { const [d1, d2] = rangoFin(); finExcel('Gastos', fechaCorta(d1) + ' a ' + fechaCorta(d2), [['Gastos', (st.fin.gastosRows || []).map(g => ({Fecha:g.fecha_reconocimiento, Concepto:g.concepto, Categoria:g.categoria, Tipo:g.tipo, Proveedor:g.proveedor || g.beneficiario || '', Proyecto:g.proyecto || '', Documento:g.documento || '', Vence:g.fecha_vencimiento || '', Estado:g.estado, Importe:Number(g.importe), Pagado:Number(g.pagado), Pendiente:Number(g.saldo)}))]]); },
+  finPorPagarExcel() { finExcel('Cuentas por pagar', 'Al ' + fechaCorta(hoyF()), [['Por pagar', (st.fin.pagarRows || []).map(g => ({Proveedor:g.proveedor || g.beneficiario || '', Concepto:g.concepto, Documento:g.documento || '', Vence:g.fecha_vencimiento || '', Estado:g.vencido ? 'vencido' : g.estado, Importe:Number(g.importe), Pagado:Number(g.pagado), Pendiente:Number(g.saldo)}))]]); },
+
+  // Gastos
+  finGastoNuevo() {
+    modal(`<h2 style="margin-top:0">Nuevo gasto</h2><p class="muted">Un gasto pendiente aparece en «Por pagar» y no baja el saldo de caja ni de bancos hasta que registres el pago.</p>
+    <label>Concepto</label><input id="g_con" placeholder="Ej. Renta de diciembre">
+    <label>Categoría</label><select id="g_cat" data-change="finCatCambio">${opcionesCats(['gasto', 'costo_directo', 'financiero', 'extraordinario', 'inversion'])}</select>
+    <div class="row"><div><label>Importe</label><input id="g_imp" type="number" step="0.01" min="0" inputmode="decimal"></div><div><label>Tipo</label><select id="g_tipo"><option value="variable">Variable</option><option value="fijo">Fijo</option></select></div></div>
+    <div class="row"><div><label>Fecha del gasto</label><input id="g_fec" type="date" value="${hoyF()}"></div><div><label>Vence</label><input id="g_ven" type="date"></div></div>
+    <label>Proveedor o beneficiario</label><select id="g_prov">${opcionesProvs()}</select><input id="g_ben" placeholder="O escribe un beneficiario" style="margin-top:6px">
+    <label>Proyecto</label><select id="g_proy"><option value="">Operación normal</option><option value="reubicacion">Reubicación</option></select>
+    <div class="row"><div><label>Documento / factura</label><input id="g_doc"></div><div><label>Comprobante</label><input id="g_comp" placeholder="Folio, referencia o enlace"></div></div>
+    <label>Observaciones</label><input id="g_obs">
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="g_si"> Deuda anterior al inicio de las finanzas (cuenta por pagar, no cuenta en resultados)</label>
+    <label>¿Ya se pagó?</label><div class="chips" id="g_pagado"><button class="chip sm on" data-act="pick1" data-v="no">Pendiente</button><button class="chip sm" data-act="pick1" data-v="si">Pagado completo</button><button class="chip sm" data-act="pick1" data-v="parcial">Pago parcial</button></div>
+    <div id="g_pagobox" style="display:none"><div class="row"><div><label>Importe pagado</label><input id="g_pimp" type="number" step="0.01" min="0"></div><div><label>Fecha de pago</label><input id="g_pfec" type="date" value="${hoyF()}"></div></div>
+    <div class="row"><div><label>Cuenta de origen</label><select id="g_pcta">${opcionesCuentas()}</select></div><div><label>Método</label><select id="g_pmet">${FIN_METODOS_PAGO.map(m => `<option>${m}</option>`).join('')}</select></div></div></div>
+    <p></p><div class="row"><button class="btn primary" data-act="finGastoGuardar" data-lock>Guardar gasto</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+  },
+  finCatCambio() { const o = $('#g_cat').selectedOptions[0]; if (o && o.dataset.tipo) $('#g_tipo').value = o.dataset.tipo; },
+  async finGastoGuardar() {
+    const con = $('#g_con').value.trim(), cat = +$('#g_cat').value, imp = num($('#g_imp').value), est = $('#g_pagado .on')?.dataset.v || 'no';
+    if (!con) throw new Error('Escribe el concepto'); if (!cat) throw new Error('Elige la categoría'); if (!(imp > 0)) throw new Error('El importe debe ser mayor a cero');
+    let pago = null; if (est !== 'no') { pago = est === 'si' ? imp : num($('#g_pimp').value); if (!(pago > 0) || pago > imp) throw new Error('Revisa el importe pagado'); if (!$('#g_pcta').value) throw new Error('Elige la cuenta de origen del pago'); }
+    const id = await q(sb.rpc('fin_registrar_gasto', {p_fecha_operacion:$('#g_fec').value, p_fecha_reconocimiento:$('#g_fec').value, p_vencimiento:$('#g_ven').value || null, p_concepto:con, p_categoria:cat, p_tipo:$('#g_tipo').value, p_importe:imp,
+      p_proveedor:+$('#g_prov').value || null, p_beneficiario:$('#g_ben').value.trim() || null, p_proyecto:$('#g_proy').value || null, p_documento:$('#g_doc').value.trim() || null, p_comprobante:$('#g_comp').value.trim() || null, p_obs:$('#g_obs').value.trim() || null,
+      p_saldo_inicial:$('#g_si').checked, p_pago_importe:pago, p_pago_cuenta:pago ? +$('#g_pcta').value : null, p_pago_fecha:pago ? $('#g_pfec').value : null, p_pago_metodo:pago ? $('#g_pmet').value : null}));
+    cerrarModal(); toast('Gasto #' + id + ' registrado'); await finRender();
+  },
+  async finGastoVer(d) {
+    const [g] = await q(sb.from('v_fin_gastos').select('*').eq('id', +d.id)), pagos = await q(sb.from('v_fin_pagos').select('*').eq('gasto_id', +d.id).order('id'));
+    if (!g) throw new Error('El gasto ya no existe');
+    modal(`<h2 style="margin-top:0">Gasto #${g.id} ${tagEstado(g.estado)}</h2><p><b>${esc(g.concepto)}</b></p>
+    <div class="line"><div class="t">Categoría</div><div>${esc(g.grupo)} · ${esc(g.categoria)}</div></div>
+    <div class="line"><div class="t">Proveedor / beneficiario</div><div>${esc(g.proveedor || g.beneficiario || '—')}</div></div>
+    <div class="line"><div class="t">Fechas<small>gasto · vence</small></div><div>${fechaCorta(g.fecha_operacion)} · ${g.fecha_vencimiento ? fechaCorta(g.fecha_vencimiento) : '—'}</div></div>
+    <div class="line"><div class="t">Importe</div><b>${money(g.importe)}</b></div><div class="line"><div class="t">Pagado</div><b>${money(g.pagado)}</b></div><div class="line"><div class="t">Pendiente</div><b>${g.estado === 'cancelado' ? '—' : money(g.saldo)}</b></div>
+    ${g.documento ? `<div class="line"><div class="t">Documento</div><div>${esc(g.documento)}</div></div>` : ''}${g.motivo_cancelacion ? `<div class="line"><div class="t">Motivo de cancelación</div><div>${esc(g.motivo_cancelacion)}</div></div>` : ''}
+    <h3>Pagos</h3>${pagos.length ? pagos.map(p => `<div class="line"><div class="t">${fechaCorta(p.fecha_pago)} · ${esc(p.cuenta)}${p.metodo ? ' · ' + esc(p.metodo) : ''}<small>${p.importe < 0 ? 'Reverso: ' + esc(p.motivo_reverso || '') : esc(p.observaciones || '')}${p.revertido ? ' · revertido' : ''}</small></div><b style="color:${p.importe < 0 ? 'var(--bad)' : 'inherit'}">${money(p.importe)}</b>${finEscribe() && p.importe > 0 && !p.revertido && g.estado !== 'cancelado' ? `<button class="btn sm danger" data-act="finPagoRevertir" data-id="${p.id}" data-g="${g.id}">Revertir</button>` : ''}</div>`).join('') : '<p class="muted">Sin pagos.</p>'}
+    ${finEscribe() && g.estado !== 'cancelado' ? `${Number(g.saldo) > 0 ? `<h3>Registrar pago</h3><div class="row"><div><label>Importe</label><input id="p_imp" type="number" step="0.01" value="${g.saldo}"></div><div><label>Fecha</label><input id="p_fec" type="date" value="${hoyF()}"></div></div><div class="row"><div><label>Cuenta de origen</label><select id="p_cta">${opcionesCuentas()}</select></div><div><label>Método</label><select id="p_met">${FIN_METODOS_PAGO.map(m => `<option>${m}</option>`).join('')}</select></div></div><label>Comprobante</label><input id="p_comp"><p></p><button class="btn primary" data-act="finPagoGuardar" data-id="${g.id}" data-lock>Registrar pago</button>` : ''}
+    ${g.origen !== 'compra_inventario' ? `<p></p><button class="btn danger" data-act="finGastoCancelar" data-id="${g.id}">Cancelar este gasto</button>` : '<p class="muted">Una compra de inventario no se cancela aquí: la mercancía ya entró al inventario.</p>'}` : ''}
+    <p></p><button class="btn" data-act="modalClose">Cerrar</button>`);
+  },
+  async finPagoGuardar(d) {
+    const imp = num($('#p_imp').value); if (!(imp > 0)) throw new Error('Importe inválido'); if (!$('#p_cta').value) throw new Error('Elige la cuenta de origen');
+    await q(sb.rpc('fin_pagar_gasto', {p_gasto:+d.id, p_importe:imp, p_fecha:$('#p_fec').value, p_cuenta:+$('#p_cta').value, p_metodo:$('#p_met').value, p_comprobante:$('#p_comp').value.trim() || null, p_obs:null}));
+    toast('Pago registrado'); await H.finGastoVer({id:d.id}); await finRender();
+  },
+  async finPagoRevertir(d) { const m = prompt('Motivo del reverso (obligatorio):'); if (!m || !m.trim()) return; await q(sb.rpc('fin_revertir_pago', {p_pago:+d.id, p_motivo:m.trim()})); toast('Pago revertido'); await H.finGastoVer({id:d.g}); await finRender(); },
+  async finGastoCancelar(d) { const m = prompt('Motivo de la cancelación (obligatorio). Se revertirán sus pagos:'); if (!m || !m.trim()) return; await q(sb.rpc('fin_cancelar_gasto', {p_gasto:+d.id, p_motivo:m.trim()})); toast('Gasto cancelado'); cerrarModal(); await finRender(); },
+
+  // Compra de inventario (integra inventario + proveedor + obligación)
+  finCompraNueva() { st.fin.compra = []; modalCompraFin(); },
+  finCompraAdd() {
+    const p = st.prods.find(x => x.nombre === $('#cp_nom').value), cant = num($('#cp_cant').value), costo = num($('#cp_costo').value);
+    if (!p) throw new Error('Elige un producto de la lista'); if (!(cant > 0)) throw new Error('Cantidad inválida'); if (costo == null || costo < 0) throw new Error('Captura el costo unitario');
+    st.fin.compra.push({producto_id:p.id, nombre:p.nombre, cantidad:cant, costo_unitario:costo}); pintaCompraFin(); ['cp_nom', 'cp_cant', 'cp_costo'].forEach(i => $('#' + i).value = ''); $('#cp_nom').focus();
+  },
+  finCompraQuitar(d) { st.fin.compra.splice(+d.i, 1); pintaCompraFin(); },
+  async finCompraGuardar() {
+    const it = st.fin.compra; if (!it.length) throw new Error('Agrega al menos un producto'); const pagada = $('#cp_pagada .on')?.dataset.v === 'si';
+    if (pagada && !$('#cp_cta').value) throw new Error('Elige la cuenta desde la que pagaste');
+    const id = await q(sb.rpc('fin_registrar_compra', {p_proveedor:+$('#cp_prov').value || null, p_documento:$('#cp_doc').value.trim() || null, p_fecha:$('#cp_fec').value, p_vencimiento:$('#cp_ven').value || null,
+      p_items:it.map(x => ({producto_id:x.producto_id, cantidad:x.cantidad, costo_unitario:x.costo_unitario})), p_pago_cuenta:pagada ? +$('#cp_cta').value : null, p_pago_metodo:pagada ? $('#cp_met').value : null, p_pagar:pagada, p_obs:null}));
+    cerrarModal(); toast('Compra registrada (obligación #' + id + ')'); st.fin.compra = []; if (st.tab === 'fin') await finRender();
+  },
+
+  // Ingresos adicionales y capital
+  finIngresoNuevo() {
+    modal(`<h2 style="margin-top:0">Ingreso adicional o movimiento de capital</h2><p class="muted">Las ventas de pacientes NO se capturan aquí: ya entran solas desde Recepción. Las aportaciones y préstamos entran a caja pero no cuentan como ingreso del negocio.</p>
+    <label>Categoría</label><select id="i_cat" data-change="finIngCambio">${opcionesCats(['ingreso_extra', 'capital'])}</select>
+    <label>Concepto</label><input id="i_con"><div class="row"><div><label>Importe</label><input id="i_imp" type="number" step="0.01" min="0"></div><div><label>Fecha</label><input id="i_fec" type="date" value="${hoyF()}"></div></div>
+    <div class="row"><div><label>Entra a</label><select id="i_cta">${opcionesCuentas()}</select></div><div><label>Método de recepción</label><select id="i_met">${FIN_METODOS_PAGO.map(m => `<option>${m}</option>`).join('')}</select></div></div>
+    <div id="i_sentidoBox" style="display:none"><label>Sentido</label><div class="chips" id="i_sentido"><button class="chip sm on" data-act="pick1" data-v="entrada">Entrada</button><button class="chip sm" data-act="pick1" data-v="salida">Salida (retiro, préstamo otorgado)</button></div></div>
+    <label>Comprobante</label><input id="i_comp"><label>Observaciones</label><input id="i_obs">
+    <p></p><div class="row"><button class="btn primary" data-act="finIngresoGuardar" data-lock>Guardar</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+  },
+  finIngCambio() { const c = st.fin.cats.find(x => x.id === +$('#i_cat').value); $('#i_sentidoBox').style.display = c && c.naturaleza === 'capital' ? 'block' : 'none'; },
+  async finIngresoGuardar() {
+    const cat = st.fin.cats.find(x => x.id === +$('#i_cat').value), imp = num($('#i_imp').value); if (!cat) throw new Error('Elige la categoría'); if (!$('#i_con').value.trim()) throw new Error('Escribe el concepto'); if (!(imp > 0)) throw new Error('Importe inválido'); if (!$('#i_cta').value) throw new Error('Elige la cuenta');
+    await q(sb.rpc('fin_registrar_movimiento', {p_sentido:cat.naturaleza === 'capital' ? ($('#i_sentido .on')?.dataset.v || 'entrada') : 'entrada', p_fecha:$('#i_fec').value, p_cuenta:+$('#i_cta').value, p_categoria:cat.id, p_concepto:$('#i_con').value.trim(), p_importe:imp, p_metodo:$('#i_met').value, p_comprobante:$('#i_comp').value.trim() || null, p_descripcion:$('#i_obs').value.trim() || null}));
+    cerrarModal(); toast('Movimiento registrado'); await finRender();
+  },
+
+  // Caja y bancos
+  finCuentaNueva() { modalCuenta(null); },
+  finCuentaEditar(d) { modalCuenta(st.fin.cuentas.find(c => c.id === +d.id)); },
+  async finCuentaGuardar(d) {
+    const nom = $('#c_nom').value.trim(); if (!nom) throw new Error('Escribe el nombre');
+    await q(sb.rpc('fin_guardar_cuenta', {p_id:d.id ? +d.id : null, p_nombre:nom, p_tipo:$('#c_tipo').value, p_saldo_inicial:num($('#c_sal').value) || 0, p_fecha_apertura:$('#c_fec').value, p_activa:$('#c_act').checked}));
+    cerrarModal(); toast('Cuenta guardada'); await finBase(); await finRender();
+  },
+  finTransferir() {
+    modal(`<h2 style="margin-top:0">Transferencia entre cuentas</h2><p class="muted">Mueve dinero entre tus cuentas (por ejemplo, depositar efectivo al banco). No es ingreso ni gasto.</p>
+    <label>De</label><select id="t_o">${opcionesCuentas()}</select><label>A</label><select id="t_d">${opcionesCuentas()}</select>
+    <div class="row"><div><label>Importe</label><input id="t_imp" type="number" step="0.01" min="0"></div><div><label>Fecha</label><input id="t_fec" type="date" value="${hoyF()}"></div></div>
+    <label>Concepto</label><input id="t_con" value="Depósito bancario"><label>Comprobante</label><input id="t_comp">
+    <p></p><div class="row"><button class="btn primary" data-act="finTransferirGuardar" data-lock>Transferir</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+  },
+  async finTransferirGuardar() {
+    const o = +$('#t_o').value, dd = +$('#t_d').value, imp = num($('#t_imp').value); if (!o || !dd) throw new Error('Elige las dos cuentas'); if (!(imp > 0)) throw new Error('Importe inválido');
+    await q(sb.rpc('fin_transferir', {p_origen:o, p_destino:dd, p_importe:imp, p_fecha:$('#t_fec').value, p_concepto:$('#t_con').value.trim() || 'Transferencia', p_comprobante:$('#t_comp').value.trim() || null}));
+    cerrarModal(); toast('Transferencia registrada'); await finRender();
+  },
+  finAjuste() {
+    modal(`<h2 style="margin-top:0">Ajuste justificado</h2><p class="muted">Úsalo para diferencias comprobadas (faltante, sobrante, comisión bancaria no registrada). Queda en la auditoría con tu nombre.</p>
+    <label>Cuenta</label><select id="a_cta">${opcionesCuentas()}</select><div class="chips" id="a_sen" style="margin:8px 0"><button class="chip sm on" data-act="pick1" data-v="salida">Salida (faltante)</button><button class="chip sm" data-act="pick1" data-v="entrada">Entrada (sobrante)</button></div>
+    <div class="row"><div><label>Importe</label><input id="a_imp" type="number" step="0.01" min="0"></div><div><label>Fecha</label><input id="a_fec" type="date" value="${hoyF()}"></div></div><label>Motivo (obligatorio)</label><input id="a_mot">
+    <p></p><div class="row"><button class="btn primary" data-act="finAjusteGuardar" data-lock>Registrar ajuste</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+  },
+  async finAjusteGuardar() {
+    const imp = num($('#a_imp').value); if (!$('#a_cta').value) throw new Error('Elige la cuenta'); if (!(imp > 0)) throw new Error('Importe inválido'); if (!$('#a_mot').value.trim()) throw new Error('El motivo es obligatorio');
+    await q(sb.rpc('fin_ajuste_cuenta', {p_cuenta:+$('#a_cta').value, p_sentido:$('#a_sen .on').dataset.v, p_importe:imp, p_fecha:$('#a_fec').value, p_motivo:$('#a_mot').value.trim()}));
+    cerrarModal(); toast('Ajuste registrado'); await finRender();
+  },
+  async finMovsCuenta(d) {
+    const rows = await q(sb.from('v_fin_movimientos').select('*').eq('cuenta_id', +d.id).order('momento', {ascending:false}).limit(200));
+    modal(`<h2 style="margin-top:0">${esc(cuentaNombre(+d.id))}</h2><p class="muted">Últimos ${rows.length} movimientos (cobros, pagos y movimientos propios).</p>${rows.length ? rows.map(r => `<div class="line"><div class="t">${fechaCorta(r.fecha)} · ${esc(r.concepto)}<small>${esc(r.origen)}</small></div><b style="color:${r.monto < 0 ? 'var(--bad)' : 'var(--ok)'}">${money(r.monto)}</b></div>`).join('') : '<p class="muted">Sin movimientos.</p>'}<p></p><button class="btn" data-act="modalClose">Cerrar</button>`);
+  },
+  async finCierreCaja(d) {
+    const [s] = await q(sb.from('v_fin_saldos').select('*').eq('id', +d.id));
+    modal(`<h2 style="margin-top:0">Cierre de caja · ${esc(s.nombre)}</h2><p class="muted">Saldo calculado hoy: <b>${money(s.saldo_actual)}</b>. Cuenta el efectivo físico y captúralo; el sistema compara contra el saldo esperado desde el cierre anterior.</p>
+    <label>Efectivo contado</label><input id="cc_cont" type="number" step="0.01" min="0" inputmode="decimal"><label>Observaciones</label><input id="cc_obs">
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cc_aj"> Registrar la diferencia como ajuste en la cuenta</label>
+    <p></p><div class="row"><button class="btn primary" data-act="finCierreGuardar" data-id="${s.id}" data-lock>Cerrar caja</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+  },
+  async finCierreGuardar(d) {
+    const c = num($('#cc_cont').value); if (c == null || c < 0) throw new Error('Captura el efectivo contado');
+    const r = await q(sb.rpc('fin_cierre_caja', {p_cuenta:+d.id, p_contado:c, p_obs:$('#cc_obs').value.trim() || null, p_ajustar:$('#cc_aj').checked}));
+    cerrarModal(); toast(Number(r.diferencia) === 0 ? 'Caja cuadrada' : 'Diferencia de ' + money(r.diferencia), Number(r.diferencia) !== 0); await finRender();
+  },
+
+  // Proveedores
+  finProvNuevo() { modalProv(null); },
+  finProvEditar(d) { modalProv(st.fin.provs.find(p => p.id === +d.id)); },
+  async finProvGuardar(d) {
+    const row = {nombre:$('#v_nom').value.trim(), razon_social:$('#v_raz').value.trim() || null, rfc:$('#v_rfc').value.trim().toUpperCase() || null, contacto:$('#v_con').value.trim() || null, telefono:$('#v_tel').value.trim() || null, correo:$('#v_cor').value.trim() || null, direccion:$('#v_dir').value.trim() || null, categoria:$('#v_cat').value.trim() || null, observaciones:$('#v_obs').value.trim() || null, activo:$('#v_act').checked};
+    if (!row.nombre) throw new Error('Escribe el nombre comercial');
+    await q(d.id ? sb.from('fin_proveedores').update(row).eq('id', +d.id) : sb.from('fin_proveedores').insert(row));
+    cerrarModal(); toast('Proveedor guardado'); await finBase(); await finRender();
+  },
+
+  // Configuración
+  async finGuardarInicio() { const v = $('#cf_inicio').value; if (!v) throw new Error('Elige la fecha de inicio'); await q(sb.rpc('fin_guardar_config', {p_clave:'fin_inicio', p_valor:v})); toast('Fecha de inicio guardada'); await finBase(); await finRender(); },
+  async finGuardarMapeo() {
+    for (const [k, id] of [['cuenta_efectivo', 'cf_ef'], ['cuenta_tarjeta', 'cf_ta'], ['cuenta_transferencia', 'cf_tr'], ['comision_tarjeta_pct', 'cf_com'], ['dias_alerta_vencimiento', 'cf_dias']]) await q(sb.rpc('fin_guardar_config', {p_clave:k, p_valor:$('#' + id).value}));
+    toast('Configuración guardada'); await finBase(); await finRender();
+  },
+  finCatNueva() {
+    modal(`<h2 style="margin-top:0">Nueva categoría</h2><label>Grupo</label><input id="k_gru" list="dlGrupos" placeholder="Ej. Operación"><datalist id="dlGrupos">${[...new Set(st.fin.cats.map(c => c.grupo))].map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+    <label>Nombre</label><input id="k_nom"><label>Naturaleza</label><select id="k_nat"><option value="gasto">Gasto operativo</option><option value="costo_directo">Costo directo</option><option value="inversion">Inversión (activo)</option><option value="financiero">Financiero</option><option value="extraordinario">Extraordinario</option><option value="ingreso_extra">Ingreso adicional</option><option value="capital">Capital o préstamo</option></select>
+    <label>Tipo habitual</label><select id="k_tipo"><option value="variable">Variable</option><option value="fijo">Fijo</option></select><p class="muted">La naturaleza decide cómo entra en los reportes y no se puede cambiar después.</p>
+    <p></p><div class="row"><button class="btn primary" data-act="finCatGuardar" data-lock>Guardar</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+  },
+  async finCatGuardar() {
+    const g = $('#k_gru').value.trim(), n = $('#k_nom').value.trim(); if (!g || !n) throw new Error('Escribe el grupo y el nombre');
+    await q(sb.from('fin_categorias').insert({grupo:g, nombre:n, naturaleza:$('#k_nat').value, tipo_default:$('#k_tipo').value, orden:150})); cerrarModal(); toast('Categoría creada'); await finBase(); await finRender();
+  },
+  async finCatToggle(d) { const c = st.fin.cats.find(x => x.id === +d.id); await q(sb.from('fin_categorias').update({activa:!c.activa}).eq('id', c.id)); await finBase(); await finRender(); },
+  async finAuditoria() {
+    const rows = await q(sb.from('v_fin_auditoria').select('*').order('id', {ascending:false}).limit(100));
+    modal(`<h2 style="margin-top:0">Auditoría financiera</h2><p class="muted">Últimos ${rows.length} registros.</p>${rows.map(r => `<div class="line"><div class="t">${fmtFH(r.fecha)} · ${esc(r.usuario_nombre || 'sistema')}<small>${esc(r.accion)} · ${esc(r.tabla)}${r.registro_id ? ' #' + r.registro_id : ''}</small></div></div>`).join('')}<p></p><button class="btn" data-act="modalClose">Cerrar</button>`);
+  }
+});
+function modalCuenta(c) {
+  modal(`<h2 style="margin-top:0">${c ? 'Editar' : 'Nueva'} cuenta</h2><label>Nombre</label><input id="c_nom" value="${esc(c?.nombre || '')}" placeholder="Ej. Caja general">
+    <label>Tipo</label><select id="c_tipo">${[['caja', 'Caja'], ['banco', 'Cuenta bancaria'], ['otra', 'Otra']].map(([k, l]) => `<option value="${k}" ${c?.tipo === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <div class="row"><div><label>Saldo inicial</label><input id="c_sal" type="number" step="0.01" value="${c ? c.saldo_inicial : ''}" inputmode="decimal"></div><div><label>Fecha de apertura</label><input id="c_fec" type="date" value="${c?.fecha_apertura || hoyF()}"></div></div>
+    <p class="muted">Usa el saldo real contado o del estado de cuenta en la fecha de apertura. Con movimientos registrados ya no se cambia.</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="c_act" ${c ? (c.activa ? 'checked' : '') : 'checked'}> Cuenta activa</label>
+    <p></p><div class="row"><button class="btn primary" data-act="finCuentaGuardar" ${c ? `data-id="${c.id}"` : ''} data-lock>Guardar</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+}
+function modalProv(p) {
+  const v = k => esc(p?.[k] || '');
+  modal(`<h2 style="margin-top:0">${p ? 'Editar' : 'Nuevo'} proveedor</h2><label>Nombre comercial</label><input id="v_nom" value="${v('nombre')}"><label>Razón social</label><input id="v_raz" value="${v('razon_social')}">
+    <div class="row"><div><label>RFC</label><input id="v_rfc" value="${v('rfc')}"></div><div><label>Categoría</label><input id="v_cat" value="${v('categoria')}" placeholder="Medicamento, material…"></div></div>
+    <div class="row"><div><label>Contacto</label><input id="v_con" value="${v('contacto')}"></div><div><label>Teléfono</label><input id="v_tel" value="${v('telefono')}" inputmode="tel"></div></div>
+    <label>Correo</label><input id="v_cor" value="${v('correo')}" type="email"><label>Dirección</label><input id="v_dir" value="${v('direccion')}"><label>Observaciones</label><input id="v_obs" value="${v('observaciones')}">
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="v_act" ${p ? (p.activo ? 'checked' : '') : 'checked'}> Proveedor activo</label>
+    <p></p><div class="row"><button class="btn primary" data-act="finProvGuardar" ${p ? `data-id="${p.id}"` : ''} data-lock>Guardar</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+}
+function modalCompraFin() {
+  modal(`<h2 style="margin-top:0">Compra de inventario</h2><p class="muted">Registra la entrada de productos, su costo, el proveedor y la obligación de pago en una sola operación. La compra aumenta el inventario; <b>no</b> es gasto del mes hasta que se venda o consuma.</p>
+    <div class="row"><div><label>Proveedor</label><select id="cp_prov">${opcionesProvs()}</select></div><div><label>Factura o ticket</label><input id="cp_doc"></div></div>
+    <div class="row"><div><label>Fecha de compra</label><input id="cp_fec" type="date" value="${hoyF()}"></div><div><label>Vence el pago</label><input id="cp_ven" type="date"></div></div>
+    <h3>Productos</h3><div class="row"><input id="cp_nom" list="dlProdsF" placeholder="Producto" style="flex:3"><input id="cp_cant" type="number" step="any" placeholder="Cant." inputmode="decimal"><input id="cp_costo" type="number" step="0.01" placeholder="Costo c/u" inputmode="decimal"><button class="btn" data-act="finCompraAdd">Agregar</button></div>
+    <datalist id="dlProdsF">${st.prods.map(p => `<option value="${esc(p.nombre)}">`).join('')}</datalist><div id="cp_items"></div>
+    <label>¿Ya se pagó?</label><div class="chips" id="cp_pagada"><button class="chip sm on" data-act="pick1" data-v="no">Pendiente de pago</button><button class="chip sm" data-act="pick1" data-v="si">Pagada</button></div>
+    <div class="row"><div><label>Pagada desde</label><select id="cp_cta">${opcionesCuentas()}</select></div><div><label>Método</label><select id="cp_met">${FIN_METODOS_PAGO.map(m => `<option>${m}</option>`).join('')}</select></div></div>
+    <p></p><div class="row"><button class="btn primary" data-act="finCompraGuardar" data-lock>Guardar compra</button><button class="btn" data-act="modalClose">Cancelar</button></div>`);
+  pintaCompraFin();
+}
+function pintaCompraFin() {
+  const it = st.fin.compra, tot = it.reduce((a, x) => a + x.cantidad * x.costo_unitario, 0), box = $('#cp_items'); if (!box) return;
+  box.innerHTML = it.length ? it.map((x, i) => `<div class="line"><div class="t">${esc(x.nombre)}<small>${x.cantidad} × ${money(x.costo_unitario)}</small></div><b>${money(x.cantidad * x.costo_unitario)}</b><button class="btn sm danger" data-act="finCompraQuitar" data-i="${i}">Quitar</button></div>`).join('') + `<div class="line"><div class="t"><b>Total de la compra</b></div><b>${money(tot)}</b></div>` : '<p class="muted">Aún no agregas productos.</p>';
+}
+
+Object.assign(H, {
+  async finBusca() { st.fin.gBusca = $('#gBusca').value; await finRender(); }
+});
+{ const pick1Orig = H.pick1; H.pick1 = function (d, b) { pick1Orig(d, b);
+  if (b.parentElement.id === 'g_pagado') { const v = b.dataset.v; $('#g_pagobox').style.display = v === 'no' ? 'none' : 'block'; $('#g_pimp').parentElement.style.display = v === 'parcial' ? '' : 'none'; } }; }
+
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const fn = H[b.dataset.act]; if (!fn || b.disabled) return;
@@ -905,7 +1437,8 @@ document.addEventListener('keydown', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   try {
-    if (t.dataset.change === 'inv') renderInv();
+    if (t.dataset.change && t.dataset.change.startsWith('fin') && H[t.dataset.change]) await H[t.dataset.change]();
+    else if (t.dataset.change === 'inv') renderInv();
     else if (t.dataset.change === 'prev') prevPrecio();
     else if (t.dataset.compq) {
       const c = st.comp.find(x => x.producto_id == t.dataset.compq), v = num(t.value); if (!c) return;
